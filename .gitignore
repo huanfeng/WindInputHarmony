@@ -1,0 +1,27 @@
+# 鸿蒙工程产物
+/node_modules
+/oh_modules
+/local.properties
+/.idea
+/.hvigor
+/build
+/entry/build
+/entry/.cxx
+/entry/oh_modules
+/entry/.preview
+*.hap
+*.app
+.DS_Store
+
+# 本机签名材料（证书、私钥、profile）绝不进仓库
+/signing/
+
+# Rust 交叉编译产物（scripts/build-rust.sh 生成）
+/entry/libs/
+/rust/target/
+
+# 会话运行时产物
+.omc/
+.remember/
+.superpowers/
+docs/superpowers/

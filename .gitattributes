@@ -1,0 +1,7 @@
+* text=auto
+*.png binary
+*.so binary
+# 词库 yaml 须字节级原样分发（GPL verbatim），禁止行尾归一化
+*.dict.yaml -text
+# 出厂数据表同理：内容指纹判缓存有效，行尾一变就整库重编
+entry/src/main/resources/rawfile/data/**/*.txt -text
