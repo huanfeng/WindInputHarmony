@@ -340,6 +340,14 @@ export class DeferredSession {
     return c === null ? null : c.pageCandidates(this.candidateComments);
   }
 
+  /** 鼠标点候选窗翻页箭头（电脑形态）：只翻页，新页经候选帧推送 */
+  pageClick(down: boolean): void {
+    const c = this.idle();
+    if (c !== null) {
+      c.pageClick(down);
+    }
+  }
+
   leadingReadings(): LeadingReadingInfo[] {
     const c = this.idle();
     return c === null ? [] : c.leadingReadings();

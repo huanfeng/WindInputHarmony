@@ -13,7 +13,7 @@ import type { DesktopCandidateRenderer } from 'libwind_harmony.so';
 import { createDesktopRenderer, frameToPixelMap } from './CandidateFrames';
 import { DESKTOP_CANDIDATE_KEY, DesktopCandidateModel } from './DesktopCandidateModel';
 import {
-  CursorRect, DesktopFrame, DesktopLook, PageCandidates, hasContent, placeWindow, renderOpts,
+  CursorRect, DesktopFrame, DesktopLook, HitBox, PageCandidates, hasContent, hitAt, placeWindow, renderOpts,
 } from './DesktopCandidateLogic';
 
 const DOMAIN = 0x0057;
@@ -26,6 +26,13 @@ export class DesktopCandidateWindow {
   private themeId: string = '';
   private shown: boolean = false;
   private cursor: CursorRect = new CursorRect(0, 0, 0);
+  /** 当前帧的命中矩形（px）与画它的参数：悬停变化时按原参数重画 */
+  private hits: HitBox[] = [];
+  private hover: number = -1;
+  private last: DesktopFrame | null = null;
+  private lastPage: PageCandidates = new PageCandidates([], []);
+  private lastLook: DesktopLook = new DesktopLook();
+  private lastTheme: string = '';
 
   constructor() {
     AppStorage.setOrCreate<DesktopCandidateModel>(DESKTOP_CANDIDATE_KEY, this.model);
@@ -103,8 +110,33 @@ export class DesktopCandidateWindow {
     }
   }
 
-  /** 按当前组字画一帧并显示；没有内容就隐藏 */
+  /** 位图坐标（px）上的命中 tag；-1 = 没点在候选 / 翻页器上 */
+  hitAt(x: number, y: number): number {
+    return hitAt(this.hits, x, y);
+  }
+
+  /** 鼠标悬停到 tag（-1 = 离开）：变了才按原参数重画 */
+  setHover(tag: number): void {
+    if (tag === this.hover) {
+      return;
+    }
+    this.hover = tag;
+    if (this.last !== null) {
+      this.draw(this.last, this.lastPage, this.lastLook, this.lastTheme);
+    }
+  }
+
+  /** 按当前组字画一帧并显示；没有内容就隐藏。新的一帧（组字变了）清掉悬停 */
   update(frame: DesktopFrame, page: PageCandidates, look: DesktopLook, themeId: string): void {
+    this.hover = -1;
+    this.last = frame;
+    this.lastPage = page;
+    this.lastLook = look;
+    this.lastTheme = themeId;
+    this.draw(frame, page, look, themeId);
+  }
+
+  private draw(frame: DesktopFrame, page: PageCandidates, look: DesktopLook, themeId: string): void {
     const panel = this.panel;
     if (panel === null || !this.model.active) {
       return;
@@ -128,16 +160,17 @@ export class DesktopCandidateWindow {
       return;
     }
     try {
-      let f = r.render(JSON.stringify(renderOpts(frame, page, look, false)));
+      let f = r.render(JSON.stringify(renderOpts(frame, page, look, false, this.hover)));
       let place = placeWindow(this.cursor, f.width, f.height, screenW, screenH);
       if (place.above) {
         // 上方专属布局（编码栏挪到下面贴近光标）：重画再按新尺寸定位
-        f = r.render(JSON.stringify(renderOpts(frame, page, look, true)));
+        f = r.render(JSON.stringify(renderOpts(frame, page, look, true, this.hover)));
         place = placeWindow(this.cursor, f.width, f.height, screenW, screenH);
       }
       hilog.debug(DOMAIN, TAG, '光标 %{public}d,%{public}d h=%{public}d → 窗 %{public}d×%{public}d @%{public}d,%{public}d%{public}s',
         this.cursor.x, this.cursor.bottom, this.cursor.height, f.width, f.height, place.x, place.y,
         place.above ? ' 上方' : '');
+      this.hits = f.hits.map((h) => new HitBox(h.tag, h.x, h.y, h.w, h.h));
       const old = this.model.pixelMap;
       this.model.pixelMap = frameToPixelMap(f);
       this.model.widthPx = f.width;
@@ -160,6 +193,9 @@ export class DesktopCandidateWindow {
   }
 
   hide(): void {
+    this.last = null;
+    this.hits = [];
+    this.hover = -1;
     if (this.panel === null || !this.shown) {
       return;
     }

@@ -175,6 +175,16 @@ describe('DeferredSession', () => {
     expect(log.slice(-1)).toEqual(['pageCandidates(false)']);
   });
 
+  it('鼠标翻页转给核心；核心没好时不调', async () => {
+    const { s, log, ready } = setup();
+    s.pageClick(true);
+    expect(log).not.toContain('pageClick(true)');
+    await ready();
+    s.pageClick(true);
+    s.pageClick(false);
+    expect(log.slice(-2)).toEqual(['pageClick(true)', 'pageClick(false)']);
+  });
+
   it('构造失败：报错、保持直输', async () => {
     const hooks: DeferredSessionHooks = {
       create: () => Promise.reject(new Error('boom')),

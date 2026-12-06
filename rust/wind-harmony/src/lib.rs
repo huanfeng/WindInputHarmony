@@ -663,6 +663,11 @@ impl WindCore {
         self.core.page_candidates(with_comments).into()
     }
 
+    /// 鼠标点候选窗翻页箭头：只翻页不上屏，新页经候选帧推送。
+    pub fn page_click(&self, down: bool) {
+        self.core.page_click(down);
+    }
+
     /// 按**绝对下标**选词。
     pub fn select_candidate(&self, index: u32) -> KeyResult {
         self.core.select_candidate(index as usize).into()

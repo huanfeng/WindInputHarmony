@@ -92,7 +92,7 @@ import { BackspaceGestureListener } from '../keyboard/BackspaceGestureMachine';
 import { RpcServer } from '../ipc/RpcServer';
 import { DesktopCandidateWindow } from '../desktop/DesktopCandidateWindow';
 import {
-  DESKTOP_DEVICE_TYPE, DesktopFrame, DesktopLook, PageCandidates,
+  DESKTOP_DEVICE_TYPE, DesktopFrame, DesktopLook, PAGE_NEXT_TAG, PAGE_PREV_TAG, PageCandidates,
 } from '../desktop/DesktopCandidateLogic';
 
 const DOMAIN = 0x0057;
@@ -285,6 +285,8 @@ export class ImeController implements ImeHub {
    */
   private desktopWindow: DesktopCandidateWindow | null = null;
   private desktopTyping: boolean = false;
+  /** 候选窗当前页首的绝对下标（鼠标点选：页内序号 + 它） */
+  private desktopPageOffset: number = 0;
   private kbController: inputMethodEngine.KeyboardController | null = null;
   readonly editor: EditorBridge = new EditorBridge();
   private session: DeferredSession;
@@ -2916,9 +2918,32 @@ export class ImeController implements ImeHub {
     f.page = page;
     f.totalPages = totalPages;
     const pc = hasCandidates ? this.session.pageCandidates() : null;
+    this.desktopPageOffset = pc === null ? 0 : pc.offset;
     const items = pc === null ? [] : pc.items;
     const comments = pc === null ? [] : pc.comments;
     w.update(f, new PageCandidates(items, comments), this.desktopLook(), this.cfgString('ui.theme.name', 'default'));
+  }
+
+  /** 鼠标点候选窗（位图 px）：候选上屏，箭头翻页 */
+  onDesktopClick(x: number, y: number): void {
+    const w = this.desktopWindow;
+    if (w === null || !this.desktopTyping) {
+      return;
+    }
+    const tag = w.hitAt(x, y);
+    if (tag === PAGE_PREV_TAG || tag === PAGE_NEXT_TAG) {
+      this.session.pageClick(tag === PAGE_NEXT_TAG);
+    } else if (tag >= 0) {
+      this.onCandidateSelected(this.desktopPageOffset + tag);
+    }
+  }
+
+  /** 鼠标在候选窗上移动（位图 px；离开传负数）：悬停高亮 */
+  onDesktopHover(x: number, y: number): void {
+    const w = this.desktopWindow;
+    if (w !== null) {
+      w.setHover(x < 0 ? -1 : w.hitAt(x, y));
+    }
   }
 
   // ── 只露条区（物理键盘）──────────────────────────────────────

@@ -288,6 +288,11 @@ impl JsWindCore {
     }
 
     #[napi]
+    pub fn page_click(&self, down: bool) {
+        self.inner.page_click(down)
+    }
+
+    #[napi]
     pub fn select_candidate(&self, index: u32) -> KeyResult {
         self.inner.select_candidate(index)
     }
@@ -754,6 +759,18 @@ pub struct DesktopCandidateFrame {
     /// 下一次换帧时刻（毫秒，同参数 `t_ms` 的时间轴）；无 = 画面静止
     pub next_ms: Option<f64>,
     pub warnings: Vec<String>,
+    /// 命中矩形（设备像素）：tag = 候选页内序号，翻页 100000 / 100001
+    pub hits: Vec<DesktopHit>,
+}
+
+/// 候选窗一块命中矩形
+#[napi(object)]
+pub struct DesktopHit {
+    pub tag: i32,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
 type MeasureFn = FunctionRef<FnArgs<(String, String)>, Vec<f64>>;
@@ -873,6 +890,17 @@ impl JsDesktopCandidateRenderer {
             rgba: Uint8Array::new(f.rgba),
             next_ms: f.next_ms,
             warnings: f.warnings,
+            hits: f
+                .hits
+                .iter()
+                .map(|h| DesktopHit {
+                    tag: h.tag,
+                    x: f64::from(h.x),
+                    y: f64::from(h.y),
+                    w: f64::from(h.w),
+                    h: f64::from(h.h),
+                })
+                .collect(),
         })
     }
 }

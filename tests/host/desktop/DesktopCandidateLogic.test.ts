@@ -1,7 +1,8 @@
 // 电脑形态候选窗的纯逻辑（鸿蒙独有，无安卓对应）。
 import { describe, expect, it } from 'vitest';
 import {
-  CursorRect, DesktopFrame, DesktopLook, PageCandidates, hasContent, placeWindow, renderOpts,
+  CursorRect, DesktopFrame, DesktopLook, HitBox, PAGE_NEXT_TAG, PageCandidates, hasContent, hitAt, placeWindow,
+  renderOpts,
 } from '../../../entry/src/main/ets/desktop/DesktopCandidateLogic';
 
 describe('placeWindow', () => {
@@ -60,5 +61,35 @@ describe('hasContent', () => {
     expect(hasContent(f, new PageCandidates(['的'], []))).toBe(true);
     f.preedit = 'a';
     expect(hasContent(f, new PageCandidates([], []))).toBe(true);
+  });
+});
+
+describe('hitAt', () => {
+  const hits = [
+    new HitBox(0, 10, 50, 40, 30),
+    new HitBox(1, 50, 50, 40, 30),
+    new HitBox(PAGE_NEXT_TAG, 200, 50, 20, 30),
+  ];
+
+  it('落在哪块回哪块的 tag', () => {
+    expect(hitAt(hits, 20, 60)).toBe(0);
+    expect(hitAt(hits, 89, 79)).toBe(1);
+    expect(hitAt(hits, 210, 60)).toBe(PAGE_NEXT_TAG);
+  });
+
+  it('块外（编码栏、空白处、右下边界）回 -1', () => {
+    expect(hitAt(hits, 20, 10)).toBe(-1);
+    expect(hitAt(hits, 150, 60)).toBe(-1);
+    expect(hitAt(hits, 90, 60)).toBe(-1);
+  });
+});
+
+describe('renderOpts 悬停', () => {
+  it('只把候选的悬停交给渲染，翻页器不传（渲染参数只收候选序号）', () => {
+    const f = new DesktopFrame();
+    const page = new PageCandidates(['a', 'b'], []);
+    expect(renderOpts(f, page, new DesktopLook(), false, 1).hover).toBe(1);
+    expect(renderOpts(f, page, new DesktopLook(), false, PAGE_NEXT_TAG).hover).toBe(-1);
+    expect(renderOpts(f, page, new DesktopLook(), false).hover).toBe(-1);
   });
 });

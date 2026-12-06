@@ -359,6 +359,8 @@ export class WindCore {
   candidatesWithComments(offset: number, limit: number): CandidateWindow;
   /** 当前视图页的候选（与候选帧的 page / selected 同一页；offset 为页首绝对下标）。电脑形态候选窗用 */
   pageCandidates(withComments: boolean): CandidateWindow;
+  /** 鼠标点候选窗翻页箭头：只翻页不上屏，新页经候选帧推送 */
+  pageClick(down: boolean): void;
   selectCandidate(index: number): KeyResult;
   selectCandidatePlain(index: number): KeyResult;
   candidateMenu(index: number): CandidateMenuItemInfo[];
@@ -478,6 +480,16 @@ export interface DesktopCandidateFrame {
   /** 下一次换帧时刻（毫秒，同参数 t_ms 的时间轴）；缺省 = 画面静止 */
   nextMs?: number;
   warnings: string[];
+  /** 命中矩形（设备像素）：tag = 候选页内序号，翻页 100000（上）/ 100001（下） */
+  hits: DesktopHit[];
+}
+
+export interface DesktopHit {
+  tag: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 /**

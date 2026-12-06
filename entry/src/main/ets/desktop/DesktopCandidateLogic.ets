@@ -57,6 +57,37 @@ export function placeWindow(cursor: CursorRect, w: number, h: number, screenW: n
   return new WindowPlace(Math.round(x), Math.round(y), above);
 }
 
+/** 翻页器的命中 tag（同电脑版 wind_ui_types::HOVER_PAGE_PREV / NEXT） */
+export const PAGE_PREV_TAG = 100000;
+export const PAGE_NEXT_TAG = 100001;
+
+/** 一块命中矩形（px，候选窗位图坐标）：tag = 候选页内序号，或翻页 tag */
+export class HitBox {
+  tag: number;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+
+  constructor(tag: number, x: number, y: number, w: number, h: number) {
+    this.tag = tag;
+    this.x = x;
+    this.y = y;
+    this.w = w;
+    this.h = h;
+  }
+}
+
+/** 点 (x, y)（px）落在哪块：回 tag，都不在回 -1。矩形左上闭、右下开 */
+export function hitAt(hits: HitBox[], x: number, y: number): number {
+  for (const b of hits) {
+    if (x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h) {
+      return b.tag;
+    }
+  }
+  return -1;
+}
+
 /** 一页候选（核心 pageCandidates 的投影） */
 export class PageCandidates {
   items: string[];
@@ -90,9 +121,11 @@ export class DesktopLook {
   fontWeight: number = 0;
 }
 
+/** hover：鼠标悬停的 tag（-1 = 无）；渲染参数只收候选序号，翻页器的悬停不传 */
 export function renderOpts(frame: DesktopFrame, page: PageCandidates, look: DesktopLook,
-  above: boolean): CandidateRenderOpts {
+  above: boolean, hover: number = -1): CandidateRenderOpts {
   const o = new CandidateRenderOpts();
+  o.hover = hover >= 0 && hover < page.items.length ? hover : -1;
   o.preedit = frame.preedit;
   o.caret = frame.caret;
   o.mode_label = frame.modeLabel;

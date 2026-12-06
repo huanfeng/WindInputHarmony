@@ -164,6 +164,22 @@ struct Keyboard {
           .objectFit(ImageFit.Fill)
           .interpolation(ImageInterpolation.None)
           .syncLoad(true)
+          // 鼠标：点候选上屏、点箭头翻页，悬停高亮（坐标换成位图 px 交给中枢判定）
+          .onClick((e: ClickEvent) => {
+            const ui = this.getUIContext();
+            ImeController.get().onDesktopClick(ui.vp2px(e.x), ui.vp2px(e.y));
+          })
+          .onMouse((e: MouseEvent) => {
+            if (e.action === MouseAction.Move) {
+              const ui = this.getUIContext();
+              ImeController.get().onDesktopHover(ui.vp2px(e.x), ui.vp2px(e.y));
+            }
+          })
+          .onHover((isHover: boolean) => {
+            if (!isHover) {
+              ImeController.get().onDesktopHover(-1, -1);
+            }
+          })
       }
     }
     .width('100%')
