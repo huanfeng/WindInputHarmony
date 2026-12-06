@@ -1646,6 +1646,19 @@ export class KeyboardLogic {
     this.clearPressed();
   }
 
+  /**
+   * 读屏「双击」第 index 个键（安卓无障碍节点的 ACTION_CLICK）：与手指点按同走 handleKey，
+   * 不经气泡、触感与按下高亮（读屏用户没有按下过程）。下标是 keyBounds 的下标。
+   */
+  a11yClickKey(index: number): boolean {
+    if (index < 0 || index >= this.keyBounds.length) {
+      return false;
+    }
+    this.handleKey(this.keyBounds[index].key);
+    this.invalidate();
+    return true;
+  }
+
   private handleKey(key: KeyDef): void {
     const l = this.listener;
     switch (key.action.kind) {

@@ -19,6 +19,7 @@ import '../../keyboard/BackspaceGesture';
 import '../../keyboard/BackspaceGestureMachine';
 import '../../keyboard/CandidateText';
 import '../../keyboard/HardwareKeys';
+import '../../keyboard/KeyA11y';
 import '../../keyboard/KeyHaptics';
 import '../../keyboard/KeyPopupState';
 import '../../keyboard/KeyboardLogic';

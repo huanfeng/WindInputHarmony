@@ -8,6 +8,25 @@ import { Palette } from '../keyboard/Palette';
 import { argbToCss } from './BarText';
 import { fillRoundRect } from './CanvasShapes';
 import { FontLine, TextMeasurer } from './TextMeasurer';
+import { A11yBox, candidateA11yBox, candidateA11yLabel } from '../keyboard/KeyA11y';
+
+/** 读屏虚拟节点：视口里看得见的一个候选（安卓 CandidateBarView 的 ExploreByTouchHelper 节点） */
+@Observed
+class CandidateA11yNode {
+  index: number;
+  label: string;
+  box: A11yBox;
+
+  constructor(index: number, label: string, box: A11yBox) {
+    this.index = index;
+    this.label = label;
+    this.box = box;
+  }
+
+  get sig(): string {
+    return `${this.index}|${this.label}|${this.box.x},${this.box.width},${this.box.height}`;
+  }
+}
 
 @Component
 export struct CandidateStripView {
@@ -18,6 +37,10 @@ export struct CandidateStripView {
   private pointerId: number = -1;
   private settings: RenderingContextSettings = new RenderingContextSettings(true);
   private ctx: CanvasRenderingContext2D = new CanvasRenderingContext2D(this.settings);
+  /** 读屏虚拟节点；内容或滚动位置变了才换数组 */
+  @State private a11yNodes: CandidateA11yNode[] = [];
+  private a11ySig: string = '';
+  private a11yTimer: number = -1;
 
   aboutToAppear(): void {
     // 系统字体缩放：fp = vp / fontScale，从 px→vp 与 px→fp 的比值取，不依赖任何 Context 类型
@@ -28,12 +51,17 @@ export struct CandidateStripView {
   }
 
   aboutToDisappear(): void {
+    if (this.a11yTimer >= 0) {
+      clearTimeout(this.a11yTimer);
+      this.a11yTimer = -1;
+    }
     // 视图被摘下（配色变了重建输入视图）：待触发的长按不能再弹到新条上；模型的数据仍在，新视图接着画
     this.model.strip.onCancel();
     this.model.redraw = null;
   }
 
   private draw(): void {
+    this.scheduleA11y();
     if (!this.ready || this.areaW <= 0 || this.areaH <= 0) {
       return;
     }
@@ -117,6 +145,69 @@ export struct CandidateStripView {
     return null;
   }
 
+  // ── 无障碍 ──────────────────────────────────────────────────────
+  // 候选是画出来的：视口里看得见的每个候选报成一个虚拟节点（读屏念「词，编码 x」），
+  // 双击即选词、长按出提示卡，与手指操作同一条路（经 model.listener 上报）。dumpLayout 也因此读得到候选栏。
+
+  @Builder
+  private a11yTree() {
+    Stack() {
+      ForEach(this.a11yNodes, (n: CandidateA11yNode): void => {
+        Text(n.label)
+          .width(n.box.width)
+          .height(n.box.height)
+          .position({ x: n.box.x, y: n.box.y })
+          .accessibilityText(n.label)
+          .onClick((): void => {
+            const l = this.model.listener;
+            if (l !== null) {
+              l.onCandidateSelected(n.index);
+            }
+          })
+          // 读屏的「长按」动作映射到节点的长按手势（ArkUI 没有单独的无障碍长按回调）
+          .gesture(LongPressGesture().onAction((): void => {
+            const l = this.model.listener;
+            if (l !== null) {
+              l.onCandidateLongPressed(n.index);
+            }
+          }))
+      }, (n: CandidateA11yNode): string => n.sig)
+    }
+    .width('100%')
+    .height('100%')
+  }
+
+  /** 合并短时间内的多次重算：拖动 / 惯性滑行每帧都会重绘 */
+  private scheduleA11y(): void {
+    if (this.a11yTimer >= 0) {
+      return;
+    }
+    this.a11yTimer = setTimeout((): void => {
+      this.a11yTimer = -1;
+      this.refreshA11y();
+    }, 120);
+  }
+
+  private refreshA11y(): void {
+    const s: CandidateStrip = this.model.strip;
+    const nodes: CandidateA11yNode[] = [];
+    let sig = '';
+    for (let i = 0; i < s.bounds.length && i < s.items.length; i++) {
+      const b = s.bounds[i];
+      const box = candidateA11yBox(b.left, b.right, s.scrollX, this.areaW, this.areaH);
+      if (box === null) {
+        continue;
+      }
+      const n = new CandidateA11yNode(i, candidateA11yLabel(s.items[i], s.commentAt(i)), box);
+      nodes.push(n);
+      sig += n.sig + ';';
+    }
+    if (sig !== this.a11ySig) {
+      this.a11ySig = sig;
+      this.a11yNodes = nodes;
+    }
+  }
+
   build() {
     Canvas(this.ctx)
       .width('100%')
@@ -131,6 +222,7 @@ export struct CandidateStripView {
         this.model.strip.setSize(this.areaW, this.areaH);
         this.draw();
       })
+      .accessibilityVirtualNode(this.a11yTree())
       .onTouch((event: TouchEvent) => {
         const t = Date.now();
         if (event.type === TouchType.Down) {

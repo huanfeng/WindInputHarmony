@@ -13,6 +13,29 @@ import { KeyboardDimens } from './KeyboardLayout';
 import { Palette } from './Palette';
 import { cssColor, drawBackspace, drawGlyph, drawShift, keyboardIconSet } from './KeyIcons';
 import { Glyph } from './PanelGlyph';
+import { KeyA11yState, keyA11yLabel, sideA11yBox, sideA11yLabel, A11yBox } from './KeyA11y';
+
+/** 读屏虚拟节点：一个键或左列一格（安卓 ExploreByTouchHelper 的虚拟视图） */
+@Observed
+export class A11yNode {
+  /** 键：keyBounds 下标；左列格：格下标 */
+  index: number;
+  isSide: boolean;
+  label: string;
+  box: A11yBox;
+
+  constructor(index: number, isSide: boolean, label: string, box: A11yBox) {
+    this.index = index;
+    this.isSide = isSide;
+    this.label = label;
+    this.box = box;
+  }
+
+  /** 内容签名：ForEach 据此判断节点是否需要重建 */
+  get sig(): string {
+    return `${this.isSide ? 's' : 'k'}${this.index}|${this.label}|${this.box.x},${this.box.y},${this.box.width},${this.box.height}`;
+  }
+}
 
 /** 圆角矩形路径（ArkUI Canvas 的 roundRect 要 API 20） */
 export function roundRectPath(ctx: CanvasRenderingContext2D, l: number, t: number, r: number, b: number,
@@ -81,13 +104,22 @@ export struct KeyboardView {
   /** 当前按着的手指 id（区分第一指 / 后续手指、最后一指抬起） */
   private activeIds: number[] = [];
   private redrawFn: () => void = (): void => this.requestDraw();
+  /** 读屏虚拟节点（键与左列格）；内容变了才换数组，免得每次按键高亮都重建节点树 */
+  @State private a11yNodes: A11yNode[] = [];
+  private a11ySig: string = '';
+  private a11yTimer: number = -1;
 
   aboutToAppear(): void {
     this.model.addRedraw(this.redrawFn);
     this.heightVp = this.model.heightVp;
+    this.refreshA11y();
   }
 
   aboutToDisappear(): void {
+    if (this.a11yTimer >= 0) {
+      clearTimeout(this.a11yTimer);
+      this.a11yTimer = -1;
+    }
     this.model.removeRedraw(this.redrawFn);
     this.model.detach();
   }
@@ -97,6 +129,7 @@ export struct KeyboardView {
     if (this.heightVp !== this.model.heightVp) {
       this.heightVp = this.model.heightVp;
     }
+    this.scheduleA11y();
     if (this.drawQueued) {
       return;
     }
@@ -120,6 +153,79 @@ export struct KeyboardView {
           newValue.width as number);
       })
       .onTouch((e: TouchEvent): void => this.onTouchEvent(e))
+      .accessibilityVirtualNode(this.a11yTree())
+  }
+
+  // ── 无障碍（安卓 KeyboardView 的 ExploreByTouchHelper） ───────────────
+  // 键是 Canvas 画的，系统看不见：每个键、左列每格报成一个虚拟节点（读屏念键名、双击即按），
+  // dumpLayout 也因此能按文字找到键。双击走 model.a11yClickKey / clickSide，与手指点按同一条路；
+  // 普通触摸仍由 Canvas 的 onTouch 处理，虚拟节点不参与命中。
+
+  @Builder
+  private a11yTree() {
+    Stack() {
+      ForEach(this.a11yNodes, (n: A11yNode): void => {
+        Text(n.label)
+          .width(n.box.width)
+          .height(n.box.height)
+          .position({ x: n.box.x, y: n.box.y })
+          .accessibilityText(n.label)
+          .onClick((): void => {
+            if (n.isSide) {
+              this.model.clickSide(n.index);
+            } else {
+              this.model.a11yClickKey(n.index);
+            }
+          })
+      }, (n: A11yNode): string => n.sig)
+    }
+    .width('100%')
+    .height(this.heightVp)
+  }
+
+  /** 合并短时间内的多次重算：按压 / 左列惯性滚动期间每帧都会重绘，节点没必要每帧重建 */
+  private scheduleA11y(): void {
+    if (this.a11yTimer >= 0) {
+      return;
+    }
+    this.a11yTimer = setTimeout((): void => {
+      this.a11yTimer = -1;
+      this.refreshA11y();
+    }, 120);
+  }
+
+  private refreshA11y(): void {
+    const m = this.model;
+    const st = new KeyA11yState(m.splitMode, m.isShiftLocked, m.isShifted);
+    const nodes: A11yNode[] = [];
+    let sig = '';
+    for (let i = 0; i < m.keyBounds.length; i++) {
+      const kb = m.keyBounds[i];
+      const label = keyA11yLabel(kb.key.action.kind, kb.key.action.value, kb.key.label, m.displayLabel(kb.key), st);
+      const r = kb.rect;
+      const n = new A11yNode(i, false, label, new A11yBox(r.left, r.top, r.width, r.height));
+      nodes.push(n);
+      sig += n.sig + ';';
+    }
+    const side = m.sideRect;
+    if (side !== null) {
+      const items = m.sideItems;
+      for (let i = 0; i < m.sideCount; i++) {
+        const label = sideA11yLabel(i, items, m.sideCustomizeOn);
+        const c = m.sideCell(side, i);
+        const box = sideA11yBox(c.left, c.top, c.right, c.bottom, side.top, side.bottom);
+        if (label === null || box === null) {
+          continue;
+        }
+        const n = new A11yNode(i, true, label, box);
+        nodes.push(n);
+        sig += n.sig + ';';
+      }
+    }
+    if (sig !== this.a11ySig) {
+      this.a11ySig = sig;
+      this.a11yNodes = nodes;
+    }
   }
 
   private changedOf(e: TouchEvent): TouchObject[] {
