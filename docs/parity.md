@@ -96,83 +96,83 @@
 
 | 安卓测试 | 用例数 | 鸿蒙对应 | 状态 |
 | --- | --- | --- | --- |
-| keyboard/A11yActionTest.kt | 2 | | ⬜ |
-| keyboard/MultiTouchTest.kt | 4 | | ⬜ |
-| core/BackupRulesTest.kt | 5 | | ⬜ |
-| core/BundledSchemasTest.kt | 3 | | ⬜ |
-| core/CoreGuardTest.kt | 3 | | ⬜ |
-| core/FactoryConfigSyncTest.kt | 3 | | ⬜ |
-| core/HiddenSchemasTest.kt | 5 | | ⬜ |
-| core/KeyDropStatsTest.kt | 5 | | ⬜ |
-| core/LearningPolicyTest.kt | 3 | | ⬜ |
-| core/LegacyUserDataMigrationTest.kt | 4 | | ⬜ |
-| core/LogLevelTest.kt | 5 | | ⬜ |
-| core/MobileDirMigrationTest.kt | 4 | | ⬜ |
-| core/UiTraceTest.kt | 4 | | ⬜ |
-| core/UserConfigTest.kt | 4 | | ⬜ |
-| keyboard/BackspaceGestureMachineTest.kt | 36 | | ⬜ |
-| keyboard/CandidateTextTest.kt | 5 | | ⬜ |
-| keyboard/HardwareKeysTest.kt | 6 | | ⬜ |
-| keyboard/IconOverlayStampTest.kt | 6 | | ⬜ |
-| keyboard/InputRootViewDiagnosticsTest.kt | 4 | | ⬜ |
-| keyboard/InputRootViewInsetsTest.kt | 10 | | ⬜ |
-| keyboard/KeyHapticsTest.kt | 2 | | ⬜ |
-| keyboard/keymap/KeymapMergeTest.kt | 15 | | ⬜ |
-| keyboard/keymap/KeymapParserTest.kt | 13 | | ⬜ |
-| keyboard/keymap/KeymapPresetsTest.kt | 8 | | ⬜ |
-| keyboard/keymap/KeymapWriterTest.kt | 4 | | ⬜ |
-| keyboard/keymap/KeyTemplateTest.kt | 4 | | ⬜ |
-| keyboard/LayoutParserTest.kt | 21 | | ⬜ |
-| keyboard/LayoutRepositoryTest.kt | 3 | | ⬜ |
-| keyboard/LayoutTweaksTest.kt | 6 | | ⬜ |
-| keyboard/NumberSideSymbolsTest.kt | 18 | | ⬜ |
-| keyboard/OneHandStripTest.kt | 2 | | ⬜ |
-| keyboard/SvgIconParserTest.kt | 6 | | ⬜ |
-| keyboard/SymbolActionTest.kt | 4 | | ⬜ |
-| keyboard/T9AvailabilityTest.kt | 5 | | ⬜ |
-| keyboard/T9LongPressTest.kt | 3 | | ⬜ |
-| keyboard/T9SideSymbolsTest.kt | 4 | | ⬜ |
-| keyboard/TapHitTest.kt | 8 | | ⬜ |
-| keyboard/ToolbarItemTest.kt | 4 | | ⬜ |
-| keyboard/ToolbarPinEditTest.kt | 12 | | ⬜ |
-| panels/KeyboardChoicesTest.kt | 16 | | ⬜ |
-| panels/QuickPanelTileTest.kt | 3 | | ⬜ |
-| panels/SymbolPagesTest.kt | 3 | | ⬜ |
-| service/AssocHoldTest.kt | 3 | | ⬜ |
-| service/DeleteUndoTest.kt | 29 | | ⬜ |
-| service/SchemaSubtypesTest.kt | 3 | | ⬜ |
-| settings/ConfigSnapshotTest.kt | 2 | | ⬜ |
-| settings/DiagnosticsTest.kt | 11 | | ⬜ |
-| settings/DictBackupTest.kt | 5 | | ⬜ |
-| settings/DictStatsFormatTest.kt | 8 | | ⬜ |
-| settings/GeometrySectionTest.kt | 2 | | ⬜ |
-| settings/ImeSetupTest.kt | 2 | | ⬜ |
-| settings/KeymapEditModelTest.kt | 6 | | ⬜ |
-| settings/MoreSettingsTest.kt | 4 | | ⬜ |
-| settings/NoticesTest.kt | 4 | | ⬜ |
-| settings/OAuthCallbackGateTest.kt | 6 | | ⬜ |
-| settings/PrivacyPolicyTest.kt | 2 | | ⬜ |
-| settings/QuickSourcesTest.kt | 10 | | ⬜ |
-| settings/RawConfigValueTest.kt | 2 | | ⬜ |
-| settings/SchemaDetailTest.kt | 5 | | ⬜ |
-| settings/SchemaListTest.kt | 3 | | ⬜ |
-| settings/SchemeCopyTest.kt | 6 | | ⬜ |
-| settings/SchemeFormValuesTest.kt | 8 | | ⬜ |
-| settings/SchemeImportFilesTest.kt | 2 | | ⬜ |
-| settings/SchemeImportStateTest.kt | 5 | | ⬜ |
-| settings/SchemeSettingsModelTest.kt | 10 | | ⬜ |
-| settings/SchemesResetTest.kt | 2 | | ⬜ |
-| settings/SettingsManifestTest.kt | 28 | | ⬜ |
-| settings/SettingsResetTest.kt | 7 | | ⬜ |
-| settings/StatsDevicesTest.kt | 6 | | ⬜ |
-| settings/SyncModelTest.kt | 107 | | ⬜ |
-| settings/UpdateAutoTest.kt | 4 | | ⬜ |
-| settings/UpdateCheckTest.kt | 12 | | ⬜ |
-| skin/BuiltinSkinsTest.kt | 9 | | ⬜ |
-| skin/GeometryAdjustTest.kt | 10 | | ⬜ |
-| skin/SkinParserTest.kt | 18 | | ⬜ |
-| skin/SkinRuntimeGoldenTest.kt | 5 | | ⬜ |
-| skin/SkinSlotsTest.kt | 9 | | ⬜ |
+| keyboard/A11yActionTest.kt | 2 | 端到端（无障碍虚拟节点，Stage 5 Canvas 键盘的读屏支持）| ⬜ |
+| keyboard/MultiTouchTest.kt | 4 | 端到端（多指 rollover，Stage 5）| ⬜ |
+| core/BackupRulesTest.kt | 5 | 待「系统备份」平台差异定案 | ⬜ |
+| core/BundledSchemasTest.kt | 3 | Stage 7（出厂数据随包校验）| ⬜ |
+| core/CoreGuardTest.kt | 3 | tests/host/core/CoreGuard.test.ts · 3 例 | ✅ |
+| core/FactoryConfigSyncTest.kt | 3 | Stage 7（出厂配置与核心同步校验）| ⬜ |
+| core/HiddenSchemasTest.kt | 5 | tests/host/core/HiddenSchemas.test.ts · 5 例 | ✅ |
+| core/KeyDropStatsTest.kt | 5 | tests/host/core/KeyDropStats.test.ts · 5 例 | ✅ |
+| core/LearningPolicyTest.kt | 3 | tests/host/core/LearningPolicy.test.ts · 3 例 | ✅ |
+| core/LegacyUserDataMigrationTest.kt | 4 | 安卓旧版用户目录迁移；鸿蒙无历史数据 | ⛔ |
+| core/LogLevelTest.kt | 5 | tests/host/core/LogLevel.test.ts · 5 例 | ✅ |
+| core/MobileDirMigrationTest.kt | 4 | 安卓 keyboard/ → mobile/ 迁移；鸿蒙直接用 mobile/ | ⛔ |
+| core/UiTraceTest.kt | 4 | Stage 7（诊断）| ⬜ |
+| core/UserConfigTest.kt | 4 | tests/host/core/UserConfig.test.ts · 5 例 | ✅ |
+| keyboard/BackspaceGestureMachineTest.kt | 36 | tests/host/keyboard/BackspaceGestureMachine.test.ts · 36 例 | ✅ |
+| keyboard/CandidateTextTest.kt | 5 | tests/host/keyboard/CandidateText.test.ts · 5 例 | ✅ |
+| keyboard/HardwareKeysTest.kt | 6 | tests/host/keyboard/HardwareKeys.test.ts · 6 例 | ✅ |
+| keyboard/IconOverlayStampTest.kt | 6 | tests/host/keyboard/IconOverlayStamp.test.ts · 6 例 | ✅ |
+| keyboard/InputRootViewDiagnosticsTest.kt | 4 | 安卓窗口 insets 诊断；鸿蒙面板由系统定位，评估后定 | ⬜ |
+| keyboard/InputRootViewInsetsTest.kt | 10 | 安卓导航条/挖孔避让；见平台差异 nav_avoid | ⬜ |
+| keyboard/KeyHapticsTest.kt | 2 | tests/host/keyboard/KeyHaptics.test.ts · 2 例 | ✅ |
+| keyboard/keymap/KeymapMergeTest.kt | 15 | tests/host/keyboard/keymap/KeymapMerge.test.ts · 15 例 | ✅ |
+| keyboard/keymap/KeymapParserTest.kt | 13 | tests/host/keyboard/keymap/KeymapParser.test.ts · 13 例 | ✅ |
+| keyboard/keymap/KeymapPresetsTest.kt | 8 | tests/host/keyboard/keymap/KeymapPresets.test.ts · 7 例，跳过 1 | 🚧 |
+| keyboard/keymap/KeymapWriterTest.kt | 4 | tests/host/keyboard/keymap/KeymapWriter.test.ts · 6 例 | ✅ |
+| keyboard/keymap/KeyTemplateTest.kt | 4 | tests/host/keyboard/keymap/KeyTemplate.test.ts · 7 例 | ✅ |
+| keyboard/LayoutParserTest.kt | 21 | tests/host/keyboard/LayoutParser.test.ts · 21 例 | ✅ |
+| keyboard/LayoutRepositoryTest.kt | 3 | tests/host/keyboard/LayoutRepository.test.ts · 3 例 | ✅ |
+| keyboard/LayoutTweaksTest.kt | 6 | tests/host/keyboard/LayoutTweaks.test.ts · 6 例 | ✅ |
+| keyboard/NumberSideSymbolsTest.kt | 18 | tests/host/keyboard/NumberSideSymbols.test.ts · 18 例 | ✅ |
+| keyboard/OneHandStripTest.kt | 2 | tests/host/keyboard/OneHandStrip.test.ts · 2 例 | ✅ |
+| keyboard/SvgIconParserTest.kt | 6 | tests/host/keyboard/SvgIconParser.test.ts · 6 例 | ✅ |
+| keyboard/SymbolActionTest.kt | 4 | tests/host/keyboard/SymbolAction.test.ts · 4 例 | ✅ |
+| keyboard/T9AvailabilityTest.kt | 5 | tests/host/keyboard/T9Availability.test.ts · 5 例 | ✅ |
+| keyboard/T9LongPressTest.kt | 3 | tests/host/keyboard/T9LongPress.test.ts · 3 例 | ✅ |
+| keyboard/T9SideSymbolsTest.kt | 4 | tests/host/keyboard/T9SideSymbols.test.ts · 4 例 | ✅ |
+| keyboard/TapHitTest.kt | 8 | tests/host/keyboard/TapHit.test.ts · 8 例 | ✅ |
+| keyboard/ToolbarItemTest.kt | 4 | tests/host/keyboard/ToolbarItem.test.ts · 4 例 | ✅ |
+| keyboard/ToolbarPinEditTest.kt | 12 | tests/host/keyboard/ToolbarPinEdit.test.ts · 12 例 | ✅ |
+| panels/KeyboardChoicesTest.kt | 16 | tests/host/panels/KeyboardChoices.test.ts · 16 例 | ✅ |
+| panels/QuickPanelTileTest.kt | 3 | tests/host/panels/QuickPanelTile.test.ts · 3 例 | ✅ |
+| panels/SymbolPagesTest.kt | 3 | tests/host/panels/SymbolPages.test.ts · 6 例 | ✅ |
+| service/AssocHoldTest.kt | 3 | tests/host/service/AssocHold.test.ts · 3 例 | ✅ |
+| service/DeleteUndoTest.kt | 29 | tests/host/service/DeleteUndo.test.ts · 29 例 | ✅ |
+| service/SchemaSubtypesTest.kt | 3 | tests/host/service/SchemaSubtypes.test.ts · 3 例 | ✅ |
+| settings/ConfigSnapshotTest.kt | 2 | tests/host/settings/ConfigSnapshot.test.ts · 2 例 | ✅ |
+| settings/DiagnosticsTest.kt | 11 | tests/host/settings/Diagnostics.test.ts · 9 例，跳过 2 | 🚧 |
+| settings/DictBackupTest.kt | 5 | tests/host/settings/DictBackup.test.ts · 5 例 | ✅ |
+| settings/DictStatsFormatTest.kt | 8 | tests/host/settings/DictStatsFormat.test.ts · 8 例 | ✅ |
+| settings/GeometrySectionTest.kt | 2 | tests/host/settings/GeometrySection.test.ts · 2 例 | ✅ |
+| settings/ImeSetupTest.kt | 2 | tests/host/settings/ImeSetup.test.ts · 2 例 | ✅ |
+| settings/KeymapEditModelTest.kt | 6 | tests/host/settings/KeymapEditModel.test.ts · 6 例 | ✅ |
+| settings/MoreSettingsTest.kt | 4 | tests/host/settings/MoreSettings.test.ts · 4 例 | ✅ |
+| settings/NoticesTest.kt | 4 | tests/host/settings/Notices.test.ts · 5 例 | ✅ |
+| settings/OAuthCallbackGateTest.kt | 6 | Stage 8（同步登录回跳）| ⬜ |
+| settings/PrivacyPolicyTest.kt | 2 | tests/host/settings/PrivacyPolicy.test.ts · 1 例，跳过 1 | 🚧 |
+| settings/QuickSourcesTest.kt | 10 | tests/host/settings/QuickSources.test.ts · 10 例 | ✅ |
+| settings/RawConfigValueTest.kt | 2 | tests/host/settings/RawConfigValue.test.ts · 2 例 | ✅ |
+| settings/SchemaDetailTest.kt | 5 | tests/host/settings/SchemaDetail.test.ts · 5 例 | ✅ |
+| settings/SchemaListTest.kt | 3 | tests/host/settings/SchemaList.test.ts · 3 例 | ✅ |
+| settings/SchemeCopyTest.kt | 6 | tests/host/settings/SchemeCopy.test.ts · 6 例 | ✅ |
+| settings/SchemeFormValuesTest.kt | 8 | tests/host/settings/SchemeFormValues.test.ts · 8 例 | ✅ |
+| settings/SchemeImportFilesTest.kt | 2 | tests/host/settings/SchemeImportFiles.test.ts · 2 例 | ✅ |
+| settings/SchemeImportStateTest.kt | 5 | tests/host/settings/SchemeImportState.test.ts · 5 例 | ✅ |
+| settings/SchemeSettingsModelTest.kt | 10 | tests/host/settings/SchemeSettingsModel.test.ts · 10 例 | ✅ |
+| settings/SchemesResetTest.kt | 2 | tests/host/settings/SchemesReset.test.ts · 2 例 | ✅ |
+| settings/SettingsManifestTest.kt | 28 | tests/host/settings/SettingsManifest.test.ts · 28 例 | ✅ |
+| settings/SettingsResetTest.kt | 7 | tests/host/settings/SettingsReset.test.ts · 7 例 | ✅ |
+| settings/StatsDevicesTest.kt | 6 | tests/host/settings/StatsDevices.test.ts · 6 例 | ✅ |
+| settings/SyncModelTest.kt | 107 | Stage 8（同步）| ⬜ |
+| settings/UpdateAutoTest.kt | 4 | tests/host/settings/UpdateAuto.test.ts · 6 例 | ✅ |
+| settings/UpdateCheckTest.kt | 12 | tests/host/settings/UpdateCheck.test.ts · 13 例 | ✅ |
+| skin/BuiltinSkinsTest.kt | 9 | tests/host/skin/BuiltinSkins.test.ts · 9 例 | ✅ |
+| skin/GeometryAdjustTest.kt | 10 | tests/host/skin/GeometryAdjust.test.ts · 11 例 | ✅ |
+| skin/SkinParserTest.kt | 18 | tests/host/skin/SkinParser.test.ts · 19 例 | ✅ |
+| skin/SkinRuntimeGoldenTest.kt | 5 | tests/host/skin/SkinRuntimeGolden.test.ts · 5 例 | ✅ |
+| skin/SkinSlotsTest.kt | 9 | tests/host/skin/SkinSlots.test.ts · 9 例，跳过 1 | 🚧 |
 
 ## 端到端用例对照（emu-test，同编号）
 
