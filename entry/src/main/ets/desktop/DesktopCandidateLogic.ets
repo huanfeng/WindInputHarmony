@@ -88,6 +88,45 @@ export function hitAt(hits: HitBox[], x: number, y: number): number {
   return -1;
 }
 
+/**
+ * 右键菜单的摆放（px）。面板不能开子窗口，菜单只能画在候选窗面板里：面板临时扩成「位图 ∪ 菜单」，
+ * 位图与菜单在面板里各自偏移。菜单默认贴所点候选下方、左缘对齐；下方出屏翻到候选上方，右边出屏往左挪。
+ */
+export class MenuPlace {
+  panelX: number = 0;
+  panelY: number = 0;
+  panelW: number = 0;
+  panelH: number = 0;
+  bitmapX: number = 0;
+  bitmapY: number = 0;
+  menuX: number = 0;
+  menuY: number = 0;
+}
+
+export function menuLayout(winX: number, winY: number, winW: number, winH: number, item: HitBox,
+  menuW: number, menuH: number, screenW: number, screenH: number): MenuPlace {
+  let mx = winX + item.x;
+  let my = winY + item.y + item.h;
+  if (my + menuH > screenH) {
+    my = Math.max(0, winY + item.y - menuH);
+  }
+  mx = Math.max(0, Math.min(mx, screenW - menuW));
+  const x0 = Math.min(winX, mx);
+  const y0 = Math.min(winY, my);
+  const x1 = Math.max(winX + winW, mx + menuW);
+  const y1 = Math.max(winY + winH, my + menuH);
+  const p = new MenuPlace();
+  p.panelX = Math.round(x0);
+  p.panelY = Math.round(y0);
+  p.panelW = Math.round(x1 - x0);
+  p.panelH = Math.round(y1 - y0);
+  p.bitmapX = Math.round(winX - x0);
+  p.bitmapY = Math.round(winY - y0);
+  p.menuX = Math.round(mx - x0);
+  p.menuY = Math.round(my - y0);
+  return p;
+}
+
 /** 一页候选（核心 pageCandidates 的投影） */
 export class PageCandidates {
   items: string[];

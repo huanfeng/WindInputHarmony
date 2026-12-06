@@ -92,6 +92,7 @@ import { BackspaceGestureListener } from '../keyboard/BackspaceGestureMachine';
 import { RpcServer } from '../ipc/RpcServer';
 import { flattenConfig } from '../settings/ConfigSnapshot';
 import { DesktopCandidateWindow } from '../desktop/DesktopCandidateWindow';
+import { DesktopMenuItem } from '../desktop/DesktopCandidateModel';
 import {
   DESKTOP_DEVICE_TYPE, DesktopFrame, DesktopLook, PAGE_NEXT_TAG, PAGE_PREV_TAG, PageCandidates,
 } from '../desktop/DesktopCandidateLogic';
@@ -288,6 +289,8 @@ export class ImeController implements ImeHub {
   private desktopTyping: boolean = false;
   /** 候选窗当前页首的绝对下标（鼠标点选：页内序号 + 它） */
   private desktopPageOffset: number = 0;
+  /** 右键菜单针对的候选（绝对下标）；-1 = 无 */
+  private desktopMenuIndex: number = -1;
   /** 候选窗外观读的引擎配置（电脑版同名键）：开始实体键盘打字时从核心取一次，设置页改了下次打字生效 */
   private desktopCfg: Map<string, Object> = new Map<string, Object>();
   private kbController: inputMethodEngine.KeyboardController | null = null;
@@ -944,6 +947,13 @@ export class ImeController implements ImeHub {
       return false;
     }
     const code = event.key.code as number;
+    // 右键菜单开着：Esc 只收菜单（同电脑版），其余键收起菜单后照常处理（新的一帧也会收）
+    if (desk && (this.desktopWindow as DesktopCandidateWindow).menuOpen) {
+      (this.desktopWindow as DesktopCandidateWindow).closeMenu();
+      if (code === KeyCode.KEYCODE_ESCAPE) {
+        return true;
+      }
+    }
     if (code === KeyCode.KEYCODE_ESCAPE) {
       if (!this.composing) {
         return false;
@@ -2958,12 +2968,57 @@ export class ImeController implements ImeHub {
     if (w === null || !this.desktopTyping) {
       return;
     }
+    // 菜单开着：这一下只是「点菜单外面」，收起菜单
+    if (w.menuOpen) {
+      w.closeMenu();
+      return;
+    }
     const tag = w.hitAt(x, y);
     if (tag === PAGE_PREV_TAG || tag === PAGE_NEXT_TAG) {
       this.session.pageClick(tag === PAGE_NEXT_TAG);
     } else if (tag >= 0) {
       this.onCandidateSelected(this.desktopPageOffset + tag);
     }
+  }
+
+  /** 右键按下（位图 px）：在所点候选旁弹菜单（项由核心按候选类型给）；点在别处只收起已开的菜单 */
+  onDesktopRightPress(x: number, y: number): void {
+    const w = this.desktopWindow;
+    if (w === null || !this.desktopTyping) {
+      return;
+    }
+    w.closeMenu();
+    const tag = w.hitAt(x, y);
+    if (tag < 0 || tag >= PAGE_PREV_TAG) {
+      this.desktopMenuIndex = -1;
+      return;
+    }
+    this.desktopMenuIndex = this.desktopPageOffset + tag;
+    const items: DesktopMenuItem[] = [];
+    for (const it of this.session.candidateMenu(this.desktopMenuIndex)) {
+      items.push(new DesktopMenuItem(it.label, it.action, it.enabled));
+    }
+    w.openMenu(tag, items, this.desktopLook().scale);
+  }
+
+  /** 右键菜单选了一项：「复制」写剪贴板，其余交核心（置顶 / 删词……，候选随即刷新） */
+  onDesktopMenu(action: string): void {
+    const index = this.desktopMenuIndex;
+    this.desktopMenuIndex = -1;
+    if (this.desktopWindow !== null) {
+      this.desktopWindow.closeMenu();
+    }
+    if (index < 0) {
+      return;
+    }
+    if (action === 'copy') {
+      const w = this.session.candidateWindow(index, 1);
+      if (w !== null && w.items.length > 0) {
+        this.copyCandidate(w.items[0]);
+      }
+      return;
+    }
+    this.session.candidateMenuRun(index, action);
   }
 
   /** 鼠标在候选窗上移动（位图 px；离开传负数）：悬停高亮 */

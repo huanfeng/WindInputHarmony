@@ -1,7 +1,7 @@
 // 电脑形态候选窗的纯逻辑（鸿蒙独有，无安卓对应）。
 import { describe, expect, it } from 'vitest';
 import {
-  CursorRect, DesktopFrame, DesktopLook, HitBox, PAGE_NEXT_TAG, PageCandidates, hasContent, hitAt, placeWindow,
+  CursorRect, DesktopFrame, DesktopLook, HitBox, menuLayout, PAGE_NEXT_TAG, PageCandidates, hasContent, hitAt, placeWindow,
   renderOpts,
 } from '../../../entry/src/main/ets/desktop/DesktopCandidateLogic';
 
@@ -91,5 +91,31 @@ describe('renderOpts 悬停', () => {
     expect(renderOpts(f, page, new DesktopLook(), false, 1).hover).toBe(1);
     expect(renderOpts(f, page, new DesktopLook(), false, PAGE_NEXT_TAG).hover).toBe(-1);
     expect(renderOpts(f, page, new DesktopLook(), false).hover).toBe(-1);
+  });
+});
+
+describe('menuLayout', () => {
+  // 候选窗 300×80 在屏幕 (100, 200)；所点候选在位图里 (40, 40, 50, 30)；菜单 160×120；屏幕 1920×1080
+  const item = new HitBox(1, 40, 40, 50, 30);
+
+  it('默认贴在所点候选下方、左缘对齐；面板扩成两者的并集', () => {
+    const m = menuLayout(100, 200, 300, 80, item, 160, 120, 1920, 1080);
+    expect(m).toEqual({ panelX: 100, panelY: 200, panelW: 300, panelH: 190, bitmapX: 0, bitmapY: 0,
+      menuX: 40, menuY: 70 });
+  });
+
+  it('下方放不下翻到候选上方：面板往上扩，位图在面板里下移', () => {
+    const m = menuLayout(100, 950, 300, 80, item, 160, 120, 1920, 1080);
+    expect(m.menuY).toBe(0);
+    expect(m.panelY).toBe(950 + 40 - 120);
+    expect(m.bitmapY).toBe(120 - 40);
+    expect(m.panelH).toBe(m.bitmapY + 80);
+  });
+
+  it('右边超出屏幕往左挪，面板往左扩', () => {
+    const m = menuLayout(1800, 200, 100, 80, item, 160, 120, 1920, 1080);
+    expect(m.panelX + m.menuX + 160).toBe(1920);
+    expect(m.panelX + m.bitmapX).toBe(1800);
+    expect(m.panelW).toBe(1920 - m.panelX);
   });
 });

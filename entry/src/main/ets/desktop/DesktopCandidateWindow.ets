@@ -13,8 +13,15 @@ import type { DesktopCandidateRenderer } from 'libwind_harmony.so';
 import { createDesktopRenderer, frameToPixelMap } from './CandidateFrames';
 import { DESKTOP_CANDIDATE_KEY, DesktopCandidateModel } from './DesktopCandidateModel';
 import {
-  CursorRect, DesktopFrame, DesktopLook, HitBox, PageCandidates, hasContent, hitAt, placeWindow, renderOpts,
+  CursorRect, DesktopFrame, DesktopLook, HitBox, PageCandidates, hasContent, hitAt, menuLayout, placeWindow,
+  renderOpts,
 } from './DesktopCandidateLogic';
+import { DesktopMenuItem } from './DesktopCandidateModel';
+
+/** 自绘右键菜单的尺寸（vp）：行高、上下留白、宽 */
+export const MENU_ROW_VP = 36;
+export const MENU_PAD_VP = 4;
+export const MENU_WIDTH_VP = 168;
 
 const DOMAIN = 0x0057;
 const TAG = 'WindDesk';
@@ -33,6 +40,11 @@ export class DesktopCandidateWindow {
   private lastPage: PageCandidates = new PageCandidates([], []);
   private lastLook: DesktopLook = new DesktopLook();
   private lastTheme: string = '';
+  /** 当前帧在屏幕上的位置与尺寸（px） */
+  private winX: number = 0;
+  private winY: number = 0;
+  private winW: number = 0;
+  private winH: number = 0;
 
   constructor() {
     AppStorage.setOrCreate<DesktopCandidateModel>(DESKTOP_CANDIDATE_KEY, this.model);
@@ -117,7 +129,8 @@ export class DesktopCandidateWindow {
 
   /** 鼠标悬停到 tag（-1 = 离开）：变了才按原参数重画 */
   setHover(tag: number): void {
-    if (tag === this.hover) {
+    // 菜单开着：面板是扩过的，重画会把它缩回去
+    if (tag === this.hover || this.menuOpen) {
       return;
     }
     this.hover = tag;
@@ -128,6 +141,7 @@ export class DesktopCandidateWindow {
 
   /** 按当前组字画一帧并显示；没有内容就隐藏。新的一帧（组字变了）清掉悬停 */
   update(frame: DesktopFrame, page: PageCandidates, look: DesktopLook, themeId: string): void {
+    this.dropMenu();
     this.hover = -1;
     this.last = frame;
     this.lastPage = page;
@@ -171,6 +185,10 @@ export class DesktopCandidateWindow {
         this.cursor.x, this.cursor.bottom, this.cursor.height, f.width, f.height, place.x, place.y,
         place.above ? ' 上方' : '');
       this.hits = f.hits.map((h) => new HitBox(h.tag, h.x, h.y, h.w, h.h));
+      this.winX = place.x;
+      this.winY = place.y;
+      this.winW = f.width;
+      this.winH = f.height;
       const old = this.model.pixelMap;
       this.model.pixelMap = frameToPixelMap(f);
       this.model.widthPx = f.width;
@@ -192,7 +210,68 @@ export class DesktopCandidateWindow {
     }
   }
 
+  get menuOpen(): boolean {
+    return this.model.menuItems.length > 0;
+  }
+
+  /** 在 tag 那条候选旁弹右键菜单：面板扩成「位图 ∪ 菜单」，两者在面板里各自偏移 */
+  openMenu(tag: number, items: DesktopMenuItem[], density: number): void {
+    const panel = this.panel;
+    let item: HitBox | null = null;
+    for (const h of this.hits) {
+      if (h.tag === tag) {
+        item = h;
+      }
+    }
+    if (panel === null || item === null || items.length === 0) {
+      return;
+    }
+    let screenW = 0;
+    let screenH = 0;
+    try {
+      const d = display.getDefaultDisplaySync();
+      screenW = d.width;
+      screenH = d.height;
+    } catch (e) {
+      return;
+    }
+    const menuW = MENU_WIDTH_VP * density;
+    const menuH = (MENU_ROW_VP * items.length + MENU_PAD_VP * 2) * density;
+    const m = menuLayout(this.winX, this.winY, this.winW, this.winH, item, menuW, menuH, screenW, screenH);
+    this.model.bitmapX = m.bitmapX;
+    this.model.bitmapY = m.bitmapY;
+    this.model.menuX = m.menuX;
+    this.model.menuY = m.menuY;
+    this.model.menuDark = this.lastLook.dark;
+    this.model.menuItems = items;
+    panel.resize(m.panelW, m.panelH).then(() => panel.moveTo(m.panelX, m.panelY)).catch((e: BusinessError) => {
+      hilog.warn(DOMAIN, TAG, '展开右键菜单失败：%{public}d %{public}s', e.code, e.message);
+    });
+  }
+
+  /** 收起右键菜单，面板缩回位图 */
+  closeMenu(): void {
+    if (!this.menuOpen) {
+      return;
+    }
+    this.dropMenu();
+    const panel = this.panel;
+    if (panel !== null && this.shown) {
+      panel.resize(this.winW, this.winH).then(() => panel.moveTo(this.winX, this.winY)).catch((e: BusinessError) => {
+        hilog.warn(DOMAIN, TAG, '收起右键菜单失败：%{public}d %{public}s', e.code, e.message);
+      });
+    }
+  }
+
+  /** 只清菜单状态（随后的重画 / 隐藏会重设面板） */
+  private dropMenu(): void {
+    this.model.menuItems = [];
+    this.model.bitmapX = 0;
+    this.model.bitmapY = 0;
+  }
+
   hide(): void {
+    this.dropMenu();
     this.last = null;
     this.hits = [];
     this.hover = -1;

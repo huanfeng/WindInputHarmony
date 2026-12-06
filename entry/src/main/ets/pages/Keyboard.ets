@@ -14,7 +14,8 @@ import { KeyVibrator } from '../keyboard/KeyVibrator';
 import { OneHandStrip } from '../keyboard/OneHandStrip';
 import { BarView } from '../bar/BarView';
 import { TextMeasurer } from '../bar/TextMeasurer';
-import { DESKTOP_CANDIDATE_KEY, DesktopCandidateModel } from '../desktop/DesktopCandidateModel';
+import { DESKTOP_CANDIDATE_KEY, DesktopCandidateModel, DesktopMenuItem } from '../desktop/DesktopCandidateModel';
+import { MENU_PAD_VP, MENU_ROW_VP, MENU_WIDTH_VP } from '../desktop/DesktopCandidateWindow';
 import { CandidatePopupLayer } from '../bar/CandidatePopupLayer';
 import { PanelMetrics } from '../panels/PanelMetrics';
 import { QuickPanel } from '../panels/QuickPanel';
@@ -159,6 +160,7 @@ struct Keyboard {
     Stack({ alignContent: Alignment.TopStart }) {
       if (this.desk.pixelMap !== undefined) {
         Image(this.desk.pixelMap)
+          .position({ x: px2vp(this.desk.bitmapX), y: px2vp(this.desk.bitmapY) })
           .width(px2vp(this.desk.widthPx))
           .height(px2vp(this.desk.heightPx))
           .objectFit(ImageFit.Fill)
@@ -170,9 +172,11 @@ struct Keyboard {
             ImeController.get().onDesktopClick(ui.vp2px(e.x), ui.vp2px(e.y));
           })
           .onMouse((e: MouseEvent) => {
+            const ui = this.getUIContext();
             if (e.action === MouseAction.Move) {
-              const ui = this.getUIContext();
               ImeController.get().onDesktopHover(ui.vp2px(e.x), ui.vp2px(e.y));
+            } else if (e.action === MouseAction.Press && e.button === MouseButton.Right) {
+              ImeController.get().onDesktopRightPress(ui.vp2px(e.x), ui.vp2px(e.y));
             }
           })
           .onHover((isHover: boolean) => {
@@ -181,10 +185,46 @@ struct Keyboard {
             }
           })
       }
+      if (this.desk.menuItems.length > 0) {
+        this.desktopMenu()
+      }
     }
     .width('100%')
     .height('100%')
     .backgroundColor(Color.Transparent)
+  }
+
+  /**
+   * 候选右键菜单（电脑版同款：置顶 / 删词……由核心按候选类型给）。输入法面板开不了子窗口（ArkUI 自带菜单
+   * 弹不出），画在面板里，面板临时扩大装下它（见 DesktopCandidateWindow.openMenu）
+   */
+  @Builder
+  desktopMenu() {
+    Column() {
+      ForEach(this.desk.menuItems, (it: DesktopMenuItem) => {
+        Text(it.label)
+          .fontSize(14)
+          .fontColor(it.enabled ? (this.desk.menuDark ? '#E6FFFFFF' : '#E6000000') :
+            (this.desk.menuDark ? '#66FFFFFF' : '#66000000'))
+          .width('100%')
+          .height(MENU_ROW_VP)
+          .padding({ left: 12, right: 12 })
+          .borderRadius(6)
+          .stateStyles({
+            normal: { .backgroundColor(Color.Transparent) },
+            pressed: { .backgroundColor(this.desk.menuDark ? '#33FFFFFF' : '#1A000000') },
+          })
+          .hoverEffect(HoverEffect.Highlight)
+          .enabled(it.enabled)
+          .onClick(() => ImeController.get().onDesktopMenu(it.action))
+      }, (it: DesktopMenuItem): string => it.action)
+    }
+    .position({ x: px2vp(this.desk.menuX), y: px2vp(this.desk.menuY) })
+    .width(MENU_WIDTH_VP)
+    .padding(MENU_PAD_VP)
+    .borderRadius(8)
+    .backgroundColor(this.desk.menuDark ? '#FF2B2B2B' : '#FFFFFFFF')
+    .border({ width: 0.5, color: this.desk.menuDark ? '#33FFFFFF' : '#1F000000' })
   }
 
   @Builder
