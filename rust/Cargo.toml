@@ -1,0 +1,16 @@
+[workspace]
+resolver = "2"
+members = ["wind-harmony"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+
+# 与主仓、安卓仓同一套 lint 策略：调试残留与占位实现不得进主干。
+[workspace.lints.clippy]
+dbg_macro = "deny"
+todo = "deny"
+unimplemented = "deny"
+
+[profile.release]
+strip = "debuginfo"

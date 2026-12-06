@@ -3,14 +3,14 @@
 ## Stage 0: 仓库骨架
 **Goal**: 文档、许可、协作约定、私有 GitHub 仓库
 **Success Criteria**: `huanfeng/WindInputHarmony` 私有仓可见，README/AGENTS/架构文档到位
-**Status**: In Progress
+**Status**: Complete
 
 ## Stage 1: Rust 绑定层 wind-harmony
 **Goal**: napi-ohos 投影 wind-mobile 的 `WindCore`（按键、候选、命令、方案、配置读写）
 **Success Criteria**: host 上 `cargo test -p wind-harmony` 通过（按键流：五笔/拼音出候选、空格上屏、退格、切方案）；
 `scripts/build-rust.sh` 交叉编译出 arm64 / x86_64 的 `libwind_harmony.so`
 **Tests**: 从安卓 `key_flow.rs` 移植核心用例
-**Status**: Not Started
+**Status**: In Progress（host 单测 10/10 通过；napi 包装待 SDK 到位后交叉编译验证）
 
 ## Stage 2: 鸿蒙工程骨架 + 输入法扩展
 **Goal**: hvigor 工程（AppScope + entry），`InputMethodExtensionAbility` 能被系统列为输入法、弹出面板；

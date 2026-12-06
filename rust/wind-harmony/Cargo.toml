@@ -1,0 +1,30 @@
+[package]
+name = "wind-harmony"
+version.workspace = true
+edition.workspace = true
+license = "MPL-2.0"
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[dependencies]
+# ⚠ **只此一条**通往核心（理由同安卓仓 wind-android/Cargo.toml）：核心怎么重构由门面吸收，
+# 不要在这里另开 path 依赖绕过它。路径假设本仓与主仓并列存放。
+wind-mobile = { path = "../../../WindInput/wind_input/crates/wind-mobile" }
+tracing = "0.1"
+
+# N-API 只在鸿蒙目标上编译：host 上不链接 libace_napi，`cargo test` 才跑得起来。
+[target.'cfg(target_env = "ohos")'.dependencies]
+napi-ohos = { version = "1.2", default-features = false, features = ["napi8"] }
+napi-derive-ohos = "1.2"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["std", "registry", "env-filter"] }
+
+# 构建脚本跑在 host 上，依赖不能按目标裁剪；是否调用由 build.rs 看 CARGO_CFG_TARGET_ENV 决定。
+[build-dependencies]
+napi-build-ohos = "1.2"
+
+[dev-dependencies]
+toml = "0.8"
+
+[lints]
+workspace = true
