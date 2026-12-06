@@ -35,7 +35,7 @@
 | 展开候选面板 | 读法栏 | 显示首单元的几种读法，每行 46dp、17sp，选中项高亮。点击后候选按该读法重算，编码不变。没得选（非全拼或只有一种读法）时整栏隐藏。展开时拉一次，展开期间每次候选帧到达再拉。 | ExpandedCandidatesWindow.kt:133-208；svc:2115-2124 | `leadingReadings()`、`setLeadingReading(head, origLen)` | 无 |
 | 展开候选面板 | 候选渲染 | 注释灰字跟在正文后，字号 0.6 倍。提示段（正确拼音）与正文同字号，只换色，用 `CandidateText.isHint` 和 `hintColor` 判断。长按弹候选菜单。 | ExpandedCandidatesWindow.kt:260-295 | `candidateMenu`、`candidateTooltip`、`candidateMenuRun` | SpannableString |
 | 分类符号页 | 版面 | 保留条区，高度等于键盘高度。上方 3 行 10 列的符号网格（`COLUMNS=10`、`GRID_ROWS=3`），可上下滚。底行从左到右：返回（占 1.35 个单位）、横滑分类 tab、锁定键（1 个单位）、退格（1.4 个单位）。 | panels/SymbolWindow.kt:62-65,91-190 | 无 | View |
-| 分类符号页 | 分类顺序 | 第一个 tab 是固定的「常用」，共 54 个符号，写死在代码里。后面是 `symbol_pages.toml` 的分类：中、英、括号、货币、数学、序号、拼音、日文、希腊、箭头、特殊（11 类）。符号用空白分隔，一项可含多个字符（如「……」）。读不到文件时只剩「常用」。 | SymbolWindow.kt:65-75；SymbolPages.kt:14-56；assets/data/symbol_pages.toml | 无 | 文件、tomlj |
+| 分类符号页 | 分类顺序 | 第一个 tab 是固定的「常用」，共 48 个符号，写死在代码里。后面是 `symbol_pages.toml` 的分类：中、英、括号、货币、数学、序号、拼音、日文、希腊、箭头、特殊（11 类）。符号用空白分隔，一项可含多个字符（如「……」）。读不到文件时只剩「常用」。 | SymbolWindow.kt:65-75；SymbolPages.kt:14-56；assets/data/symbol_pages.toml | 无 | 文件、tomlj |
 | 分类符号页 | 点符号 | 原样上屏，不经引擎，有编码时先顶首选。点完回到进来前的那一层（123 层或数字键盘），锁定时停在本页。 | SymbolWindow.kt:83-88；svc:2286-2296,2325 | `candidateSelected(0, autoSpace=false)`；无候选时 `keyPressed(Enter)` | 无 |
 | 分类符号页 | 锁定键 | 锁定后点完符号不退出。状态持久化到 `ui.android.symbol_lock`，默认 false。 | SymbolWindow.kt:163-177；svc:2328-2330 | 无 | keyboard.toml |
 | 分类符号页 | 最近符号 | 容量 40（`RecentStore` 默认值），最新在前、同项去重。**不在符号页内显示**：符号页打开且没在打字时，最近符号被放进条区候选行（点了直接上屏）。点最近符号后与点格子一致，没锁定就退回键盘。打字中不显示。记录只写不刷，避免格子在手指下移位。无痕时暂停记录。 | SymbolWindow.kt:67-70,84-86；svc:2297-2319,1405-1420 | 无 | SharedPreferences `recent_symbol` |
@@ -147,7 +147,7 @@
 
 ## 4. 容易被移植漏掉的细节
 
-1. **「最近符号」不在符号页里显示**，而是显示在条区候选行里。符号页打开且没在打字且有记录时才出现，点了上屏，没锁定就回键盘。「常用」tab 是固定 54 个符号，不混入最近。（`svc:2297-2319`，`SymbolWindow.kt:67-75`）
+1. **「最近符号」不在符号页里显示**，而是显示在条区候选行里。符号页打开且没在打字且有记录时才出现，点了上屏，没锁定就回键盘。「常用」tab 是固定 48 个符号，不混入最近。（`svc:2297-2319`，`SymbolWindow.kt:67-75`）
 2. **符号、表情点击后，有编码要先上屏首选**：用 `candidateSelected(0, autoSpace=false)`，没有候选就发 Enter 上屏原文。`commitDirect` 这一步容易漏。（`svc:2286-2296`）
 3. **「最近」只写不刷**：点符号后记录会更新，但网格不立即刷新（避免手指下格子移位）。下次进来才更新。（`SymbolWindow.kt:84`）
 4. **无痕会同时暂停学习和两个「最近」记录**，因此键盘选择、快捷面板的无痕格还有「无痕·本框」强制态。（`svc:2030-2034`）
