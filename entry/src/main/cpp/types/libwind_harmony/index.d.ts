@@ -104,7 +104,12 @@ export interface InstalledSchemaInfo {
   id: string;
   name: string;
   enabled: boolean;
+  /** 关不掉（英文是中英键切换的目标） */
   locked: boolean;
+  /** 用户层有同名方案文件（用户导入的，或覆盖了自带方案的）：可删除 / 恢复自带版本 */
+  user: boolean;
+  /** 随包自带层也有同名方案：user && builtin = 覆盖了自带，!user && builtin = 纯自带（不给删除） */
+  builtin: boolean;
 }
 
 export interface CandidateMenuItemInfo {
@@ -117,6 +122,200 @@ export interface CandidateTooltipInfo {
   title?: string;
   inline: boolean;
   lines: string[];
+}
+
+/** 首单元的一种读法：label 是左栏显示的文字（双拼下是拼音），head 是写进查询的首单元形态（回传时原样带上） */
+export interface LeadingReadingInfo {
+  label: string;
+  head: string;
+  /** 占原始编码的字节数 */
+  origLen: number;
+  selected: boolean;
+}
+
+/** 方案的一个附加词库；id 原样回传给 setSchemaDictEnabled */
+export interface SchemaDictItem {
+  id: string;
+  label: string;
+  description: string;
+  enabled: boolean;
+}
+
+/** 一项方案设置；group 取 0=基础 1=自定义行为 2=码表覆盖 3=辅助码 4=实验性，kind 取 0=bool 1=int 2=choice（值在 options 里） */
+export interface SchemaSettingItem {
+  /** 覆盖层点分路径，原样回传给 setSchemaSetting */
+  key: string;
+  group: number;
+  kind: number;
+  /** 当前生效值（一律字符串："true" / "3" / "english"） */
+  value: string;
+  /** 恢复后的值 */
+  defaultValue: string;
+  /** 用户覆盖层里有这个键 */
+  overridden: boolean;
+  options: string[];
+}
+
+/** engineType ∈ pinyin / shuangpin / codetable / mixed / english */
+export interface SchemaSettingsInfo {
+  id: string;
+  name: string;
+  engineType: string;
+  version: string;
+  author: string;
+  description: string;
+  items: SchemaSettingItem[];
+}
+
+/** 方案的完整设置表单：三张表都是 TOML 文本，顶层键为完整点分键 */
+export interface SchemeFormInfo {
+  /** 生效值 */
+  effective: string;
+  /** 方案默认值（恢复默认后的值） */
+  defaultValues: string;
+  /** 方案文件改过的项在类型内置默认里的值 */
+  builtin: string;
+  /** 混输：[主成员, 次成员]；其它方案为空 */
+  members: string[];
+}
+
+/** 表单的一项写入 */
+export interface SchemeFormSet {
+  key: string;
+  value: ConfigValue;
+}
+
+/** emoji 附加模块；user = 用户自己放进 emoji/ 目录的表 */
+export interface EmojiModuleInfo {
+  id: string;
+  label: string;
+  description: string;
+  user: boolean;
+  enabled: boolean;
+}
+
+/** 方案包预览（只读，不落盘）；列表里的路径都是 schemas 根相对路径 */
+export interface SchemePreviewInfo {
+  /** 分发者提供的任意文本，只能当纯文本渲染 */
+  title: string;
+  description: string;
+  /** 包内的方案 id */
+  schemaIds: string[];
+  /** 将新增的文件 */
+  willAdd: string[];
+  /** 用户层已有同名文件（replace=false 时跳过） */
+  conflicts: string[];
+  /** 引用的系统资源（包里没带，运行时取自带的） */
+  systemRefs: string[];
+  /** 缺失的引用：装上也可能用不了，要醒目提示 */
+  missing: string[];
+  /** 包内方案 id 与自带方案同名：导入会覆盖自带方案，需二次确认 */
+  overridesBuiltin: string[];
+  /** 会遮住自带同路径资源的文件（不含方案文件本身） */
+  overridesBuiltinFiles: string[];
+  /** 包带 config_patch.toml：本版本不应用 */
+  ignoredConfigPatch: boolean;
+}
+
+export interface SchemeImportInfo {
+  /** 实际写入的文件 */
+  imported: string[];
+  /** 因已存在而跳过的文件（replace=false） */
+  conflicts: string[];
+  /** 包内的方案 id */
+  schemaIds: string[];
+}
+
+export interface SchemeDeleteInfo {
+  deleted: string[];
+  /** 被其它方案共享而保留的文件 */
+  keptShared: string[];
+  /** 因只读层有同路径副本而删掉的用户层文件（被遮住的自带资源因此恢复可见） */
+  restoredBuiltin: string[];
+  schemaIds: string[];
+}
+
+/** 候选提示的一段：label 是段名原文（开关时回传），title 是给人看的名字 */
+export interface TooltipSectionStateInfo {
+  label: string;
+  title: string;
+  enabled: boolean;
+}
+
+/** 快捷输入候选来源；found=false：配置里没有 quick_mix 实例（current 为空） */
+export interface QuickMixMembersInfo {
+  found: boolean;
+  current: string[];
+  defaults: string[];
+}
+
+/** 统计概览，速度单位：字/分钟。原 u64 的计数投成 number（f64） */
+export interface StatsSummaryInfo {
+  todayChars: number;
+  todayChinese: number;
+  todayEnglish: number;
+  totalChars: number;
+  activeDays: number;
+  dailyAvg: number;
+  streakCurrent: number;
+  streakMax: number;
+  weekChars: number;
+  monthChars: number;
+  maxDayChars: number;
+  maxDayDate: string;
+  avgCodeLen: number;
+  firstSelectRate: number;
+  todaySpeed: number;
+  overallSpeed: number;
+  maxSpeed: number;
+}
+
+export interface DailyTotalInfo {
+  /** YYYY-MM-DD */
+  date: string;
+  total: number;
+  chinese: number;
+  english: number;
+}
+
+/** 一条用户词；code 是显示码：拼音带音节空格（ni hao），码表原样 */
+export interface UserWordInfo {
+  code: string;
+  text: string;
+  weight: number;
+}
+
+export interface UserWordPageInfo {
+  items: UserWordInfo[];
+  /** 命中总数 */
+  total: number;
+}
+
+/** 一条命令短语：系统短语只能开关，用户短语可删 */
+export interface PhraseInfo {
+  code: string;
+  text: string;
+  enabled: boolean;
+  isSystem: boolean;
+  /** 候选上显示的样子；求值落空为空串 */
+  preview: string;
+}
+
+/** 词库导入结果的一段：用户词段（key='userWords'）看 added/updated/unchanged，其余段看 imported */
+export interface DictImportSectionInfo {
+  key: string;
+  added: number;
+  updated: number;
+  unchanged: number;
+  imported: number;
+  /** 未导入的总数 */
+  skipped: number;
+  /** skipped 中被拼音准入判为不合法的 */
+  rejected: number;
+}
+
+export interface DictImportInfo {
+  sections: DictImportSectionInfo[];
 }
 
 /** 反向通道事件：kind 0=候选帧(candidates) 1=隐藏候选 2=状态(status) 3=提示(text) */
@@ -160,4 +359,82 @@ export class WindCore {
   installedSchemas(): InstalledSchemaInfo[];
   setSchemaEnabled(id: string, on: boolean): void;
   setSchemaOrder(order: string[]): void;
+
+  setKeypad(on: boolean): KeyResult;
+  keypadSupported(schemaId: string): boolean;
+  keypadActive(): boolean;
+  setTouchQuickTrigger(on: boolean): void;
+  leadingReadings(): LeadingReadingInfo[];
+  /** 读法已过期（编码变了）时返回 null */
+  setLeadingReading(head: string, origLen: number): KeyResult | null;
+
+  schemaDicts(schemaId: string): SchemaDictItem[];
+  setSchemaDictEnabled(schemaId: string, dictId: string, on: boolean): void;
+  /** 未知方案抛 Error */
+  schemaSettings(schemaId: string): SchemaSettingsInfo;
+  /** 值一律字符串；写完使该方案引擎失效并重载配置。只接受 schemaSettings 列出的键 */
+  setSchemaSetting(schemaId: string, key: string, value: string): void;
+  resetSchemaSetting(schemaId: string, key: string): void;
+  resetSchemaSettings(schemaId: string): void;
+  schemeForm(schemaId: string): SchemeFormInfo;
+  /** sets 写入、resets 恢复方案默认；一项不合格整批不写。写完重载配置 */
+  applySchemeForm(schemaId: string, sets: SchemeFormSet[], resets: string[]): void;
+  emojiModules(): EmojiModuleInfo[];
+  setEmojiModule(id: string, on: boolean): void;
+
+  /** path 是应用沙箱里的文件路径，不是 URI */
+  schemePreview(path: string): SchemePreviewInfo;
+  schemeImport(path: string, replace: boolean): SchemeImportInfo;
+  schemeDelete(id: string): SchemeDeleteInfo;
+
+  tooltipSections(): TooltipSectionStateInfo[];
+  setTooltipSectionEnabled(label: string, on: boolean): void;
+  quickMixMembers(): QuickMixMembersInfo;
+  setQuickMixMembers(members: string[]): void;
+
+  statsSummary(): StatsSummaryInfo | null;
+  statsDaily(from: string, to: string): DailyTotalInfo[];
+  statsDevices(): string[];
+  /** device 取 all / self / 设备号，未知设备抛 Error */
+  statsSummaryFor(device: string): StatsSummaryInfo | null;
+  statsDailyFor(from: string, to: string, device: string): DailyTotalInfo[];
+  statsClear(): void;
+
+  userWords(schemaId: string, query: string, offset: number, limit: number): UserWordPageInfo;
+  userWordAdd(schemaId: string, code: string, text: string): void;
+  userWordRemove(schemaId: string, code: string, text: string): void;
+  /** 返回删掉的条数 */
+  userWordsClear(schemaId: string): number;
+  phrases(): PhraseInfo[];
+  phraseSetEnabled(code: string, text: string, enabled: boolean): void;
+  phraseAdd(code: string, text: string): void;
+  phraseRemove(code: string, text: string): void;
+  /** 返回改动条数 */
+  phrasesRestoreDefaults(): number;
+
+  assocHold(hold: boolean): void;
+  assocHistoryCount(): number;
+  /** 返回删掉的条数 */
+  assocHistoryClear(): number;
+
+  /** 导出 .wdict 文本，电脑版能直接导入 */
+  dictExport(schemaId: string): string;
+  /** 回包为 JSON 文本；O(全表)，须在后台线程调用 */
+  dictStats(schemaId: string, topN: number, refresh: boolean): string;
+  dictImport(schemaId: string, content: string, replace: boolean): DictImportInfo;
+}
+
+/** 数据同步句柄，与 WindCore 同生命周期；所有入参出参都是 JSON 字符串，失败抛 Error（中文原因） */
+export class WindSync {
+  /** userDir / stateDir 与构造 WindCore 的 userRoot / localRoot 同一个 */
+  constructor(core: WindCore, userDir: string, stateDir: string, deviceName: string, deviceModel: string);
+  getSettings(): string;
+  setSettings(json: string): string;
+  status(): string;
+  /** 阻塞至有回执（最多 60 秒），必须放到 TaskPool / Worker，别在 UI 线程调。回执可能含密钥，不要记日志 */
+  command(op: string, argsJson: string): string;
+  /** 到期则后台起一轮同步并立即返回 true */
+  syncIfDue(minIntervalSecs: number): boolean;
+  /** 停止同步线程，幂等 */
+  shutdown(): void;
 }

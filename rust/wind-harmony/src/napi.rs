@@ -16,8 +16,11 @@ use napi_ohos::{Error, Status};
 
 use crate::{
     CandidateMenuItemInfo, CandidateTooltipInfo, CandidateUpdate, CandidateWindow, ConfigField,
-    ConfigValue, EngineCommand, InputStatus, InstalledSchemaInfo, KeyResult, LayoutInfo, PressKey,
-    SchemaInfo, UiEventListener, WindCore,
+    ConfigValue, DailyTotalInfo, DictImportInfo, EmojiModuleInfo, EngineCommand, InputStatus,
+    InstalledSchemaInfo, KeyResult, LayoutInfo, LeadingReadingInfo, PhraseInfo, PressKey,
+    QuickMixMembersInfo, SchemaDictItem, SchemaInfo, SchemaSettingsInfo, SchemeDeleteInfo,
+    SchemeFormInfo, SchemeFormSet, SchemeImportInfo, SchemePreviewInfo, StatsSummaryInfo,
+    SyncHandle, TooltipSectionStateInfo, UiEventListener, UserWordPageInfo, WindCore,
 };
 
 /// 反向通道的一条事件。`kind`：0=候选帧 1=隐藏候选 2=状态 3=提示，只填对应字段。
@@ -245,5 +248,350 @@ impl JsWindCore {
     #[napi]
     pub fn set_schema_order(&self, order: Vec<String>) -> Result<()> {
         self.inner.set_schema_order(&order).map_err(rejected)
+    }
+
+    // ── 九宫格 / 触摸键盘 ──
+
+    #[napi]
+    pub fn set_keypad(&self, on: bool) -> KeyResult {
+        self.inner.set_keypad(on)
+    }
+
+    #[napi]
+    pub fn keypad_supported(&self, schema_id: String) -> bool {
+        self.inner.keypad_supported(&schema_id)
+    }
+
+    #[napi]
+    pub fn keypad_active(&self) -> bool {
+        self.inner.keypad_active()
+    }
+
+    #[napi]
+    pub fn set_touch_quick_trigger(&self, on: bool) {
+        self.inner.set_touch_quick_trigger(on);
+    }
+
+    #[napi]
+    pub fn leading_readings(&self) -> Vec<LeadingReadingInfo> {
+        self.inner.leading_readings()
+    }
+
+    #[napi]
+    pub fn set_leading_reading(&self, head: String, orig_len: u32) -> Option<KeyResult> {
+        self.inner.set_leading_reading(&head, orig_len)
+    }
+
+    // ── 附加词库 / 方案设置 / 表单 ──
+
+    #[napi]
+    pub fn schema_dicts(&self, schema_id: String) -> Vec<SchemaDictItem> {
+        self.inner.schema_dicts(&schema_id)
+    }
+
+    #[napi]
+    pub fn set_schema_dict_enabled(
+        &self,
+        schema_id: String,
+        dict_id: String,
+        on: bool,
+    ) -> Result<()> {
+        self.inner
+            .set_schema_dict_enabled(&schema_id, &dict_id, on)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn schema_settings(&self, schema_id: String) -> Result<SchemaSettingsInfo> {
+        self.inner.schema_settings(&schema_id).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn set_schema_setting(&self, schema_id: String, key: String, value: String) -> Result<()> {
+        self.inner
+            .set_schema_setting(&schema_id, &key, &value)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn reset_schema_setting(&self, schema_id: String, key: String) -> Result<()> {
+        self.inner
+            .reset_schema_setting(&schema_id, &key)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn reset_schema_settings(&self, schema_id: String) -> Result<()> {
+        self.inner
+            .reset_schema_settings(&schema_id)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn scheme_form(&self, schema_id: String) -> Result<SchemeFormInfo> {
+        self.inner.scheme_form(&schema_id).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn apply_scheme_form(
+        &self,
+        schema_id: String,
+        sets: Vec<SchemeFormSet>,
+        resets: Vec<String>,
+    ) -> Result<()> {
+        self.inner
+            .apply_scheme_form(&schema_id, &sets, &resets)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn emoji_modules(&self) -> Vec<EmojiModuleInfo> {
+        self.inner.emoji_modules()
+    }
+
+    #[napi]
+    pub fn set_emoji_module(&self, id: String, on: bool) -> Result<()> {
+        self.inner.set_emoji_module(&id, on).map_err(rejected)
+    }
+
+    // ── 方案包导入 / 删除 ──
+
+    #[napi]
+    pub fn scheme_preview(&self, path: String) -> Result<SchemePreviewInfo> {
+        self.inner.scheme_preview(&path).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn scheme_import(&self, path: String, replace: bool) -> Result<SchemeImportInfo> {
+        self.inner.scheme_import(&path, replace).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn scheme_delete(&self, id: String) -> Result<SchemeDeleteInfo> {
+        self.inner.scheme_delete(&id).map_err(rejected)
+    }
+
+    // ── 候选提示 / 快捷输入 ──
+
+    #[napi]
+    pub fn tooltip_sections(&self) -> Vec<TooltipSectionStateInfo> {
+        self.inner.tooltip_sections()
+    }
+
+    #[napi]
+    pub fn set_tooltip_section_enabled(&self, label: String, on: bool) -> Result<()> {
+        self.inner
+            .set_tooltip_section_enabled(&label, on)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn quick_mix_members(&self) -> QuickMixMembersInfo {
+        self.inner.quick_mix_members()
+    }
+
+    #[napi]
+    pub fn set_quick_mix_members(&self, members: Vec<String>) -> Result<()> {
+        self.inner.set_quick_mix_members(&members).map_err(rejected)
+    }
+
+    // ── 输入统计 ──
+
+    #[napi]
+    pub fn stats_summary(&self) -> Option<StatsSummaryInfo> {
+        self.inner.stats_summary()
+    }
+
+    #[napi]
+    pub fn stats_daily(&self, from: String, to: String) -> Vec<DailyTotalInfo> {
+        self.inner.stats_daily(&from, &to)
+    }
+
+    #[napi]
+    pub fn stats_devices(&self) -> Vec<String> {
+        self.inner.stats_devices()
+    }
+
+    #[napi]
+    pub fn stats_summary_for(&self, device: String) -> Result<Option<StatsSummaryInfo>> {
+        self.inner.stats_summary_for(&device).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn stats_daily_for(
+        &self,
+        from: String,
+        to: String,
+        device: String,
+    ) -> Result<Vec<DailyTotalInfo>> {
+        self.inner
+            .stats_daily_for(&from, &to, &device)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn stats_clear(&self) -> Result<()> {
+        self.inner.stats_clear().map_err(rejected)
+    }
+
+    // ── 词库（用户词）与短语 ──
+
+    #[napi]
+    pub fn user_words(
+        &self,
+        schema_id: String,
+        query: String,
+        offset: u32,
+        limit: u32,
+    ) -> UserWordPageInfo {
+        self.inner.user_words(&schema_id, &query, offset, limit)
+    }
+
+    #[napi]
+    pub fn user_word_add(&self, schema_id: String, code: String, text: String) -> Result<()> {
+        self.inner
+            .user_word_add(&schema_id, &code, &text)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn user_word_remove(&self, schema_id: String, code: String, text: String) -> Result<()> {
+        self.inner
+            .user_word_remove(&schema_id, &code, &text)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn user_words_clear(&self, schema_id: String) -> Result<f64> {
+        self.inner.user_words_clear(&schema_id).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrases(&self) -> Vec<PhraseInfo> {
+        self.inner.phrases()
+    }
+
+    #[napi]
+    pub fn phrase_set_enabled(&self, code: String, text: String, enabled: bool) -> Result<()> {
+        self.inner
+            .phrase_set_enabled(&code, &text, enabled)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrase_add(&self, code: String, text: String) -> Result<()> {
+        self.inner.phrase_add(&code, &text).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrase_remove(&self, code: String, text: String) -> Result<()> {
+        self.inner.phrase_remove(&code, &text).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrases_restore_defaults(&self) -> Result<f64> {
+        self.inner.phrases_restore_defaults().map_err(rejected)
+    }
+
+    // ── 联想 ──
+
+    #[napi]
+    pub fn assoc_hold(&self, hold: bool) {
+        self.inner.assoc_hold(hold);
+    }
+
+    #[napi]
+    pub fn assoc_history_count(&self) -> f64 {
+        self.inner.assoc_history_count()
+    }
+
+    #[napi]
+    pub fn assoc_history_clear(&self) -> Result<f64> {
+        self.inner.assoc_history_clear().map_err(rejected)
+    }
+
+    // ── 词库备份 / 统计 ──
+
+    #[napi]
+    pub fn dict_export(&self, schema_id: String) -> Result<String> {
+        self.inner.dict_export(&schema_id).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn dict_stats(&self, schema_id: String, top_n: u32, refresh: bool) -> Result<String> {
+        self.inner
+            .dict_stats(&schema_id, top_n, refresh)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn dict_import(
+        &self,
+        schema_id: String,
+        content: String,
+        replace: bool,
+    ) -> Result<DictImportInfo> {
+        self.inner
+            .dict_import(&schema_id, &content, replace)
+            .map_err(rejected)
+    }
+}
+
+/// 数据同步句柄（JS 侧 `WindSync`），与 `WindCore` 同生命周期。
+#[napi(js_name = "WindSync")]
+pub struct JsWindSync {
+    inner: SyncHandle,
+}
+
+#[napi]
+impl JsWindSync {
+    #[napi(constructor)]
+    pub fn new(
+        core: &JsWindCore,
+        user_dir: String,
+        state_dir: String,
+        device_name: String,
+        device_model: String,
+    ) -> Self {
+        Self {
+            inner: SyncHandle::new(
+                &core.inner,
+                &user_dir,
+                &state_dir,
+                &device_name,
+                &device_model,
+            ),
+        }
+    }
+
+    #[napi]
+    pub fn get_settings(&self) -> String {
+        self.inner.get_settings()
+    }
+
+    #[napi]
+    pub fn set_settings(&self, json: String) -> Result<String> {
+        self.inner.set_settings(&json).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn status(&self) -> String {
+        self.inner.status()
+    }
+
+    /// 阻塞至有回执（最多 60 秒）：ArkTS 侧必须放到 TaskPool / Worker，别在 UI 线程调。
+    #[napi]
+    pub fn command(&self, op: String, args_json: String) -> Result<String> {
+        self.inner.command(&op, &args_json).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn sync_if_due(&self, min_interval_secs: f64) -> bool {
+        self.inner.sync_if_due(min_interval_secs)
+    }
+
+    #[napi]
+    pub fn shutdown(&self) {
+        self.inner.shutdown();
     }
 }
