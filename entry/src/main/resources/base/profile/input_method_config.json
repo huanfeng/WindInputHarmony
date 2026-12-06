@@ -1,0 +1,11 @@
+{
+  "subtypes": [
+    {
+      "id": "InputMethodService",
+      "label": "$string:ime_label",
+      "icon": "$media:app_icon",
+      "locale": "zh-CN",
+      "mode": "lower"
+    }
+  ]
+}

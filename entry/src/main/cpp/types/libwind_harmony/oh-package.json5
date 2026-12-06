@@ -1,0 +1,6 @@
+{
+  "name": "libwind_harmony.so",
+  "types": "./index.d.ts",
+  "version": "0.1.0",
+  "description": "wind-harmony N-API 绑定（Rust，rust/wind-harmony）的 ArkTS 类型声明"
+}

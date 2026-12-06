@@ -1,0 +1,12 @@
+{
+  "name": "entry",
+  "version": "0.1.0",
+  "description": "清风输入法：输入法扩展 + 设置页",
+  "main": "",
+  "author": "",
+  "license": "MPL-2.0",
+  "dependencies": {
+    // 预编译的 Rust 绑定层（scripts/build-rust.sh 产出到 entry/libs/<abi>/），这里只挂类型声明
+    "libwind_harmony.so": "file:./src/main/cpp/types/libwind_harmony"
+  }
+}

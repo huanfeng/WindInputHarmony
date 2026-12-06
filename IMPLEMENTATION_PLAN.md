@@ -10,13 +10,13 @@
 **Success Criteria**: host 上 `cargo test -p wind-harmony` 通过（按键流：五笔/拼音出候选、空格上屏、退格、切方案）；
 `scripts/build-rust.sh` 交叉编译出 arm64 / x86_64 的 `libwind_harmony.so`
 **Tests**: 从安卓 `key_flow.rs` 移植核心用例
-**Status**: In Progress（host 单测 10/10 通过；napi 包装待 SDK 到位后交叉编译验证）
+**Status**: Complete（host 单测 10/10；arm64 / x86_64 交叉编译通过，设备上的 napi 调用待 Stage 2 验证）
 
 ## Stage 2: 鸿蒙工程骨架 + 输入法扩展
 **Goal**: hvigor 工程（AppScope + entry），`InputMethodExtensionAbility` 能被系统列为输入法、弹出面板；
 设置入口页引导启用
 **Success Criteria**: `hvigorw assembleHap` 成功；模拟器上能切到清风、点键英文直出
-**Status**: Not Started
+**Status**: In Progress（HAP 构建通过，SDK 26.0.1；待签名 + 模拟器验证）
 
 ## Stage 3: 接入核心
 **Goal**: rawfile 数据拷出、`WindCore` 构造、按键 → `press` → 执行 `EditOp`、候选回调 → 候选栏

@@ -1,0 +1,12 @@
+{
+  "color": [
+    { "name": "start_window_background", "value": "#FFFFFF" },
+    { "name": "keyboard_bg", "value": "#E8EAED" },
+    { "name": "key_bg", "value": "#FFFFFF" },
+    { "name": "key_fn_bg", "value": "#C9CDD3" },
+    { "name": "key_pressed", "value": "#B4B9C1" },
+    { "name": "key_text", "value": "#1F2329" },
+    { "name": "key_text_secondary", "value": "#6B7280" },
+    { "name": "accent", "value": "#2F7D6D" }
+  ]
+}
