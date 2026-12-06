@@ -64,8 +64,18 @@
   编码栏显示、不写进编辑框——安卓上编码栏本就是浮层，用户体验一致。
 - **面板**：`createPanel(SOFT_KEYBOARD, FLG_FIXED)` → `setUiContent('pages/Keyboard')`；
   面板高度由键盘页按屏宽与键行高算好后 `resize`。
-- **进程隔离**：键盘面板与设置页是两个 Ability，不共享内存。设置页只写用户层 `config.toml`，
-  键盘每次 `inputStart` 时检查配置文件修改时间，有变化就 `ReloadConfig`。
+- **进程与沙箱隔离（实测，2026-12-06，DevEco 模拟器 API 26）**：输入法扩展跑在独立进程
+  `com.windinput.ime:inputMethod`，且有**独立的数据沙箱**——两边 `context.filesDir` 路径字符串相同
+  （`/data/storage/el2/base/haps/entry/files`），内容不同：设置页写的文件扩展看不到，扩展拷出的
+  `data/ user/ local/` 设置页也看不到。所以安卓「设置页与服务同进程、共用一个核心」与旧设想
+  「设置页写 config.toml、键盘按 mtime 重载」**都不成立**。
+- **设置页不持核心**：核心以 `<local_root>/state/lock` 做单写者锁，先起的进程持锁、后起的降为只读
+  （不学习、不存词频），且不会自动让位；即便沙箱共享，两个核心也会互相冻结视图、统计清除后被写回复活。
+  定案：**唯一的核心在输入法进程**，设置页的读写（配置、方案、词库、短语、统计、方案包导入…）全部
+  以请求/应答转发给输入法进程执行，对应 PC 端 wind-setting → 服务进程的 JSON-RPC。
+  传输候选：本包限定的 CommonEvent（异步、需超时）；输入法进程不在时由设置页先拉起/提示。
+  文件类输入（方案包、词库导入文件）须先经共享通道交给扩展（`dataGroupIds` 共享目录或事件携带内容），
+  具体方案在 Stage 7 前做最小验证再定。
 - **物理键盘**：`KeyboardDelegate.on('keyEvent')` → `key_down(vk)`，与安卓 `onKeyDown` 同路。
 
 ## 4. 数据目录
