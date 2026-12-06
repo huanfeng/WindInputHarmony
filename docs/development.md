@@ -16,7 +16,7 @@ entry/                       唯一 HAP 模块
 ├── src/main/resources/rawfile/           出厂数据（从安卓仓同步，勿直接改）
 └── libs/<abi>/libwind_harmony.so         Rust 交叉编译产物（不进仓库）
 rust/wind-harmony/           N-API 绑定层（napi-ohos）
-scripts/                     build-rust.sh、sync-data.sh
+scripts/                     build-rust.sh、sync-data.sh、sign-debug.sh、hdc.sh
 ```
 
 ## 环境
@@ -37,6 +37,7 @@ scripts/                     build-rust.sh、sync-data.sh
 scripts/build-rust.sh              # → entry/libs/{arm64-v8a,x86_64}/libwind_harmony.so
 scripts/build-rust.sh debug x86_64 # 只编模拟器那一份
 hvigorw assembleHap --mode module -p module=entry@default -p product=default --no-daemon
+scripts/sign-debug.sh              # → entry-default-signed.hap
 ```
 
 ## 测试
@@ -51,10 +52,29 @@ hvigorw assembleHap --mode module -p module=entry@default -p product=default --n
 
 ## 模拟器
 
-Linux 上没有鸿蒙模拟器（官方只支持 Windows / macOS），模拟器跑在一台 Windows 机上的 DevEco Studio 里，
-本机经 `hdc` 远程连接装包。模拟器是 x86_64，装包前要编 `x86_64` 那份 `.so`。
+模拟器是 x86_64，装包前要编 `x86_64` 那份 `.so`（`scripts/build-rust.sh` 默认两份都编）。
+
+**Windows 机上的 DevEco 模拟器（当前在用）**：在 DevEco Studio 的 Device Manager 里启动（经 ssh 起的 GUI
+程序跑在无桌面会话里，必须在桌面上点），本机经 ssh 调那边的 hdc：
+
+```bash
+export WIND_HDC_SSH=user@windows-host       # 远端 hdc 在 DevEco 自带 SDK 里，脚本内写死了默认安装路径
+scripts/hdc.sh install                      # scp HAP → hdc install → 启用并切到清风
+scripts/hdc.sh shot /tmp/s.jpeg             # 截屏回本机
+scripts/hdc.sh shell "uitest uiInput click 600 2000"   # 点屏（物理像素）
+scripts/hdc.sh shell "hilog -x" | grep WindRust        # Rust 侧日志（domain 0x0057）
+```
+
+**本机 Linux 命令行模拟器**（`~/opt/command-line-tools/emulator/Emulator`）：`-noWindow` 模式在无 GPU 的机器上
+EGL 选不到 config，系统服务起不来；要跑须在 Xvfb 下开窗口模式，Qt xcb 插件还依赖 `libxcb-icccm4 libxcb-image0
+libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x11-0 libxcb-cursor0`。
+
+`ime -s` 在清风已是当前输入法时会报错码 80，无害。
 
 ## 签名
 
-真机和模拟器都只装签过名的 HAP。签名材料（`.p12`、`.cer`、`.p7b`）放本机 `signing/`（已忽略，绝不进仓库），
-在 `build-profile.json5` 的 `signingConfigs` 里引用。
+真机和模拟器都只装签过名的 HAP。签名材料放本机 `signing/`（已忽略，绝不进仓库）。
+
+调试包用 `scripts/sign-debug.sh`：取 SDK 自带的 OpenHarmony 公开测试密钥（`OpenHarmony.p12`）与
+`UnsgnedDebugProfileTemplate.json` 现场生成证书链与 profile，签出 `entry-default-signed.hap`。
+DevEco 模拟器接受这种签名；**真机**需要 AppGallery Connect 的调试证书（华为账号登录 DevEco 自动签名）。
