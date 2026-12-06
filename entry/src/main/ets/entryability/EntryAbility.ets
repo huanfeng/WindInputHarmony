@@ -6,6 +6,11 @@
 // 从输入法跳来（ImeController.openSettings）：Want 参数 settings_page / settings_sub / settings_detail
 // （对应安卓 SettingsActivity 的 EXTRA_PAGE / EXTRA_SUB / EXTRA_DETAIL），转给设置首页直达那一页。
 // 调试时也可 `aa start -a EntryAbility -b com.windinput.ime --ps settings_page keyboard --ps settings_sub 数字键盘符号`。
+//
+// 官方同步授权回跳（安卓 OAuthCallbackActivity）：浏览器打开 `com.windinput.ime:/oauth/callback?...`，
+// module.json5 的 skills 按 scheme 收进来（同安卓 Manifest 只按 scheme 过滤），want.uri 交给同步页的回跳门禁，
+// 门禁放行才转交输入法进程里的核心；不论结果都停在设置页原样（onNewWant 不换页、不清导航栈）。
+// 调试：`aa start -U "com.windinput.ime:/oauth/callback?code=x&state=y"`。回跳地址带授权码，不写日志。
 
 import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
@@ -13,6 +18,7 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError } from '@kit.BasicServicesKit';
 import '../common/PureModules';
 import { bumpFocus, requestDeepLink } from '../settings/ui/SettingsNav';
+import { deliverOAuthCallback } from '../settings/ui/SyncScreens';
 
 const DEFAULT_PAGE = 'pages/Index';
 
@@ -43,11 +49,17 @@ export default class EntryAbility extends UIAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     this.page = pageOf(want);
     takeDeepLink(want);
+    // 进程刚起来时没有等回跳的登录（门禁是空的）：只判定、不转交，照常打开设置首页
+    deliverOAuthCallback(want.uri);
     hilog.info(0x0057, 'WindApp', 'EntryAbility onCreate page=%{public}s settings_page=%{public}s', this.page,
       param(want, 'settings_page') ?? '');
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    if (deliverOAuthCallback(want.uri)) {
+      // 回跳：设置页保持原状（同步页在等登录结果），不按 page 参数换页
+      return;
+    }
     this.page = pageOf(want);
     takeDeepLink(want);
     hilog.info(0x0057, 'WindApp', 'EntryAbility onNewWant settings_page=%{public}s', param(want, 'settings_page') ?? '');

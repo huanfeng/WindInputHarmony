@@ -26,6 +26,7 @@ import { SchemeSettingsPage } from './SchemeSettingsUi';
 import { SettingsNav, SlotArgs, SlotKey, registerSlot, registerSubPrefix } from './SettingsNav';
 import { SettingsSymbols } from './SettingsSymbols';
 import { StatsSection } from './StatsScreen';
+import { SyncPage } from './SyncScreens';
 
 // ── 本批已实现 ─────────────────────────────────────────────────
 
@@ -145,8 +146,8 @@ function quickSourcesPage(a: SlotArgs) {
 // ── 占位：后续分区任务替换 ─────────────────────────────────────
 
 @Builder
-function pendingSync(a: SlotArgs) {
-  PendingSection({ what: '数据同步' })
+function syncPage(a: SlotArgs) {
+  SyncPage({ route: a.route })
 }
 
 @Builder
@@ -219,5 +220,5 @@ export function registerBuiltinSlots(): void {
   registerSlot(SlotKey.pageTop('about'), wrapBuilder(aboutTop));
   registerSlot(SlotKey.subpage('about', SUB_PRIVACY), wrapBuilder(privacyPage));
   registerSlot(SlotKey.subpage('about', SUB_UPDATE), wrapBuilder(updatePage));
-  registerSlot(SlotKey.wholePage(PAGE_SYNC), wrapBuilder(pendingSync)); // 占位：SyncSection
+  registerSlot(SlotKey.wholePage(PAGE_SYNC), wrapBuilder(syncPage));
 }

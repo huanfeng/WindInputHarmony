@@ -14,6 +14,10 @@ use wind_mobile::sync::{DeviceHint, MobileSync};
 use crate::WindCore;
 
 /// 数据同步句柄，与 [`WindCore`] 同生命周期。
+///
+/// `Clone` 只复制内部的 `Arc`：napi 层的 `commandAsync` 要把句柄带进工作线程（`command` 会阻塞最长 60 秒，
+/// 不能占着 ArkTS 线程——输入法进程里那条线程同时在处理按键）。
+#[derive(Clone)]
 pub struct SyncHandle {
     inner: Arc<MobileSync>,
 }

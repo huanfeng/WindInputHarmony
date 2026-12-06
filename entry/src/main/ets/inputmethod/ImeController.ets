@@ -976,6 +976,10 @@ export class ImeController implements ImeHub {
     this.autoCapEnabled = this.cfgBool('ui.android.auto_cap', true);
     this.session.setAutoSpace(this.cfgBool('ui.android.auto_space', true));
     this.session.setTouchQuickTrigger(this.cfgBool('ui.android.touch_quick_input', false));
+    // 数据同步：到期（距上次满同步间隔）才起一轮，全程异步，不碰按键（安卓 SyncHub.syncIfDue）
+    if (this.rpcServer !== null) {
+      this.rpcServer.kickSync();
+    }
     this.selecting = false;
     this.applyGaps();
     this.showKeyboard();

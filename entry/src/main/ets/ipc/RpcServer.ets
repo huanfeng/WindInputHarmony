@@ -4,16 +4,22 @@
 //
 // 生命周期跟 ImeController：onCreate 里 start()、onDestroy 里 stop()。核心未就绪时请求先等
 // （DeferredSession.whenReady，最多 READY_WAIT_MS），过时回 not_ready「输入法正在准备词库」。
-import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
+//
+// 数据同步句柄（WindSync）也在这里：与核心同在输入法进程（核心数据与 sync/ 状态目录都在本进程沙箱），
+// 第一次 `sync.*` 或键盘弹出（kickSync）时建，对应安卓 core/SyncHub.kt 的平台部分（设备名、型号、设置文件判断）。
+import { BusinessError, commonEventManager, deviceInfo, settings } from '@kit.BasicServicesKit';
 import { fileIo as fs, ReadOptions } from '@kit.CoreFileKit';
 import { process, util } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import type { EngineCommand, WindCore } from 'libwind_harmony.so';
+import { WindSync } from 'libwind_harmony.so';
 import { DataDirs } from '../core/DataDirs';
 import { DeferredSession, mayBuildDict } from '../core/DeferredSession';
 import { KeyDropStats } from '../core/KeyDropStats';
 import { collectExtraSections, DiagPair } from '../settings/Diagnostics';
+import { SYNC_SETTINGS_FILE, SyncDeviceNaming, syncDeviceNaming } from '../settings/sync/SyncHub';
+import { SyncHandleLike, SyncRpcHost } from './SyncRpc';
 import {
   ERR_UNAVAILABLE, EVENT_REQUEST, EVENT_RESPONSE, PUBLISH_TIMEOUT_MS, RPC_BUNDLE, RpcError, RpcServerCore,
   sendWithTimeout,
@@ -137,8 +143,61 @@ class FsRpcFileSystem implements RpcFileSystem {
   }
 }
 
+/**
+ * 传给 WindSync 的设备命名（安卓 SyncHub.get）：系统设置里的设备名（用户在「关于本机」改的名字），取不到时用
+ * 市场名（安卓 Settings.Global.DEVICE_NAME 取不到时传空串，核心退回型号；鸿蒙的市场名就是用户认得的机型名）；
+ * 型号为厂商 + 型号。
+ */
+function deviceNaming(context: common.Context): SyncDeviceNaming {
+  let name = '';
+  try {
+    name = settings.getValueSync(context, settings.general.DEVICE_NAME, '');
+  } catch (e) {
+    name = '';
+  }
+  if (name.trim().length === 0) {
+    name = deviceInfo.marketName ?? '';
+  }
+  return syncDeviceNaming(name, deviceInfo.manufacture ?? '', deviceInfo.productModel ?? '');
+}
+
+/** 绑定层 WindSync → SyncRpc 的句柄接口（ArkTS 不认结构类型，显式包一层） */
+class WindSyncHandle implements SyncHandleLike {
+  private h: WindSync;
+
+  constructor(h: WindSync) {
+    this.h = h;
+  }
+
+  getSettings(): string {
+    return this.h.getSettings();
+  }
+
+  setSettings(json: string): string {
+    return this.h.setSettings(json);
+  }
+
+  status(): string {
+    return this.h.status();
+  }
+
+  commandAsync(op: string, argsJson: string): Promise<string> {
+    return this.h.commandAsync(op, argsJson);
+  }
+
+  syncIfDue(minIntervalSecs: number): boolean {
+    return this.h.syncIfDue(minIntervalSecs);
+  }
+
+  shutdown(): void {
+    this.h.shutdown();
+  }
+}
+
 class ImeRpcHost implements RpcHost {
   private session: DeferredSession;
+  /** 数据同步句柄的持有者（RpcServer 建好后注入） */
+  sync: SyncRpcHost | null = null;
   private roots: Map<string, string> = new Map<string, string>();
   private startedAt: number = Date.now();
   handledCount: () => number = (): number => 0;
@@ -201,8 +260,11 @@ class ImeRpcHost implements RpcHost {
   }
 
   syncCall(op: string, args: Object[]): Promise<Object | null> {
-    // 同步句柄（WindSync）由 Stage 8 在输入法进程里建；建好前一律回「不可用」
-    return Promise.reject(new RpcError(ERR_UNAVAILABLE, '数据同步尚未启用：' + op));
+    const sync = this.sync;
+    if (sync === null) {
+      return Promise.reject(new RpcError(ERR_UNAVAILABLE, '数据同步不可用：' + op));
+    }
+    return sync.call(op, args);
   }
 }
 
@@ -213,10 +275,21 @@ export class RpcServer {
   private stopped: boolean = false;
 
   private context: common.Context;
+  private sync: SyncRpcHost;
+  private syncSettingsPath: string;
 
   constructor(session: DeferredSession, dirs: DataDirs, filesDir: string, context: common.Context) {
     this.context = context;
     this.host = new ImeRpcHost(session, dirs, filesDir);
+    this.syncSettingsPath = dirs.localRoot + '/' + SYNC_SETTINGS_FILE;
+    // 同步句柄：等核心就绪后在会话上建（保序），状态目录 = 核心的 localRoot（同安卓 SyncHub）
+    this.sync = new SyncRpcHost((): Promise<SyncHandleLike> => this.host.whenCoreReady()
+      .then((): Promise<Object | null> => session.submit<Object | null>('sync handle', (c: WindCore): Object => {
+        const n = deviceNaming(context);
+        return new WindSyncHandle(new WindSync(c, dirs.userRoot, dirs.localRoot, n.name, n.model));
+      }, false))
+      .then((h: Object | null): SyncHandleLike => h as WindSyncHandle));
+    this.host.sync = this.sync;
     const dispatcher = new RpcDispatcher(this.host, new FsRpcFileSystem());
     this.core = new RpcServerCore((frame: string): Promise<void> => this.publish(frame),
       (method: string, argsJson: string): Promise<string> => dispatcher.handle(method, argsJson));
@@ -277,8 +350,23 @@ export class RpcServer {
     });
   }
 
+  /**
+   * 键盘弹出时调（安卓 WindInputImeService.onStartInputView → SyncHub.syncIfDue）：距上次满同步间隔就起一轮。
+   * 不阻塞、失败不影响输入；从没配置过同步的用户（没有 sync/settings.toml）不建句柄
+   */
+  kickSync(): void {
+    this.sync.kick((): boolean => {
+      try {
+        return fs.accessSync(this.syncSettingsPath);
+      } catch (e) {
+        return false;
+      }
+    });
+  }
+
   stop(): void {
     this.stopped = true;
+    this.sync.shutdown();
     const sub = this.subscriber;
     this.subscriber = null;
     if (sub !== null) {

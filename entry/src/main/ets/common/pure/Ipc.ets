@@ -3,3 +3,4 @@
 import '../../ipc/RpcBackends';
 import '../../ipc/RpcMethods';
 import '../../ipc/RpcProtocol';
+import '../../ipc/SyncRpc';

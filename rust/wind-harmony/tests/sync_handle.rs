@@ -48,6 +48,28 @@ fn sync_handle_reads_settings_and_status_as_json() {
     sync.shutdown(); // 幂等
 }
 
+/// commandAsync 把句柄的克隆带进工作线程：克隆共用同一个同步实例，别的线程上发命令得到与原句柄一致的回执。
+#[test]
+fn cloned_handle_commands_from_worker_thread() {
+    let root = std::env::temp_dir().join("wind-harmony-test-sync-clone");
+    let _ = std::fs::remove_dir_all(&root);
+    let (user, local) = (root.join("u"), root.join("l"));
+    let core = WindCore::new(
+        &data_dir().to_string_lossy(),
+        &user.to_string_lossy(),
+        &local.to_string_lossy(),
+        "wubi86",
+        Arc::new(Silent),
+    );
+    let sync = SyncHandle::new(&core, &user.to_string_lossy(), &local.to_string_lossy(), "测试机", "Huawei Test");
+    let worker = sync.clone();
+    let reply = std::thread::spawn(move || worker.command("list_devices", ""))
+        .join()
+        .expect("工作线程不应 panic");
+    assert_eq!(reply, sync.command("list_devices", ""), "克隆与原句柄应是同一个同步实例");
+    sync.shutdown();
+}
+
 /// 只判「像不像 JSON 对象」：避免为一条冒烟用例给 dev-dependencies 再加 serde_json。
 fn is_json_object(text: &str) -> bool {
     let t = text.trim();

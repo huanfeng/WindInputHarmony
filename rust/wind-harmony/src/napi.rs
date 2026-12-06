@@ -628,6 +628,30 @@ impl JsWindCore {
     }
 }
 
+/// 同步命令在工作线程里等回执：输入法进程的 ArkTS 线程同时在处理按键，不能被 `command` 阻塞最长 60 秒。
+/// 回执可能含密钥（`export_key`），不记日志。
+pub struct SyncCommandTask {
+    handle: SyncHandle,
+    args: Option<(String, String)>,
+}
+
+impl Task for SyncCommandTask {
+    type Output = String;
+    type JsValue = String;
+
+    fn compute(&mut self) -> Result<String> {
+        let (op, args_json) = self
+            .args
+            .take()
+            .ok_or_else(|| rejected("commandAsync 重复执行".into()))?;
+        self.handle.command(&op, &args_json).map_err(rejected)
+    }
+
+    fn resolve(&mut self, _env: Env, output: String) -> Result<String> {
+        Ok(output)
+    }
+}
+
 /// 数据同步句柄（JS 侧 `WindSync`），与 `WindCore` 同生命周期。
 #[napi(js_name = "WindSync")]
 pub struct JsWindSync {
@@ -674,6 +698,15 @@ impl JsWindSync {
     #[napi]
     pub fn command(&self, op: String, args_json: String) -> Result<String> {
         self.inner.command(&op, &args_json).map_err(rejected)
+    }
+
+    /// 同 `command`，在工作线程里等回执，返回 `Promise<string>`（见 [`SyncCommandTask`]）。
+    #[napi(ts_return_type = "Promise<string>")]
+    pub fn command_async(&self, op: String, args_json: String) -> AsyncTask<SyncCommandTask> {
+        AsyncTask::new(SyncCommandTask {
+            handle: self.inner.clone(),
+            args: Some((op, args_json)),
+        })
     }
 
     #[napi]

@@ -445,6 +445,8 @@ export class WindSync {
   status(): string;
   /** 阻塞至有回执（最多 60 秒），必须放到 TaskPool / Worker，别在 UI 线程调。回执可能含密钥，不要记日志 */
   command(op: string, argsJson: string): string;
+  /** 同 command，在工作线程里等回执（输入法进程用它：JS 线程同时在处理按键）。回执可能含密钥，不要记日志 */
+  commandAsync(op: string, argsJson: string): Promise<string>;
   /** 到期则后台起一轮同步并立即返回 true */
   syncIfDue(minIntervalSecs: number): boolean;
   /** 停止同步线程，幂等 */

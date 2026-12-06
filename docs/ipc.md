@@ -11,6 +11,7 @@
 |---|---|---|
 | `ipc/RpcProtocol.ets` | 帧格式、分片 / 重组、发送队列、客户端（超时 / 认领）与服务端协议核心 | `tests/host/ipc/RpcProtocol.test.ts` |
 | `ipc/RpcMethods.ets` | 方法表：`core.*` 白名单分派、`file.*`、`rpc.*`、`diag.*`、`sync.*` | `RpcMethods.test.ts` |
+| `ipc/SyncRpc.ets` | 输入法进程里的同步句柄持有与 `sync.*` 分派、键盘弹出时的 syncIfDue 闸门 | `SyncRpc.test.ts` |
 | `ipc/RpcBackends.ets` | 设置纯逻辑注入接口的 RPC 实现（ConfigBackend / SchemeFormIo / TextFile / 同步代理） | `RpcBackends.test.ts` |
 | `ipc/RpcServer.ets` | 输入法进程侧：CommonEvent 订阅、fileIo 实现、宿主（DeferredSession）接线 | 模拟器 |
 | `ipc/RpcClient.ets` | 设置 App 侧单例：Promise API、ensureImeProcess、文件与大文件分段 | 模拟器 |
@@ -122,7 +123,7 @@ user/schemas、themes、extensions、mobile/skins 的目录大小（SyncModel.lo
 | `rpc.ping` | ImeStatus {pid, coreReady, coreBusy, uptimeMs, handled} |
 | `rpc.echo` | {data} 原样返回（通道自检 / 测速） |
 | `diag.info` | 输入法进程侧诊断文本（进程、核心状态、丢键统计、extra 段）。hilog 应用读不到，日志尾部另议 |
-| `sync.<op>` | 同步句柄 WindSync 的 getSettings / setSettings / status / command / syncIfDue。句柄 Stage 8 在输入法进程建，之前回 `unavailable` |
+| `sync.<op>` | 同步句柄 WindSync 的 getSettings / setSettings / status / command / syncIfDue（位置参数数组，`ipc/SyncRpc.ets`）。句柄在输入法进程里第一次用到时建（等核心就绪，进程内唯一）；`command` 走绑定层 `commandAsync`（工作线程等回执，最长 60 s，不占按键线程）；键盘弹出时 `RpcServer.kickSync` 到期起一轮（同安卓 SyncHub.syncIfDue，没有 sync/settings.toml 时不建句柄）；输入法进程退出时 shutdown，之后回 `unavailable` |
 
 ## 模拟器验证（pages/dev/RpcDev）
 
