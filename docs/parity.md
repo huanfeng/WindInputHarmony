@@ -37,8 +37,8 @@
 
 | 区 | 功能区 | 安卓参照 | 鸿蒙实现 | 阶段 | 状态 |
 | --- | --- | --- | --- | --- | --- |
-| R | Rust 绑定（WindCore 全部方法、方案包、同步句柄） | rust/wind-android | rust/wind-harmony | 4 | 🚧 |
-| C1 | 会话层：异步构造、未就绪直通、忙时排队、补设、CoreGuard | core/DeferredSession, RustSession, CoreGuard | inputmethod/session/ | 4 | ⬜ |
+| R | Rust 绑定（WindCore 全部方法、方案包、同步句柄）+ tomlToJson、异步构造/命令 | rust/wind-android | rust/wind-harmony | 4 | ✅ wind-android/tests 全部移植（83 例）|
+| C1 | 会话层：异步构造、未就绪直通、忙时排队、补设、CoreGuard | core/DeferredSession, RustSession, CoreGuard | core/DeferredSession | 4 | 🚧 逻辑 + 11 例单测完成，待接线；CoreGuard 待移植 |
 | C2 | 数据目录：data / userRoot(mobile/…) / localRoot、出厂数据安装 | core/DataDirs, AssetsInstaller | core/DataDirs | 4 | 🚧 |
 | C3 | 键盘配置 keyboard.toml（ui.android.*） | core/UserConfig | core/UserConfig | 4 | ⬜ |
 | K1 | 布局：TOML 三级解析、26 键/123/数字/九宫格、底行改写 | keyboard/KeyboardLayout, LayoutRepository, LayoutTweaks | keyboard/layout/ | 5 | 🚧（写死的 26 键 + 数字层） |
