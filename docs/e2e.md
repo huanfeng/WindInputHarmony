@@ -105,3 +105,4 @@ ArkUI 节点**——键、左列符号、候选、面板格子标签都是 `Text
 18. **系统面板里的候选 / 键节点读不到「当前」态**：靠 `backgroundColor` 区分。
 19. **hilog 单行约 4KB，`read_file` 读回大文件会截断成空**：判文件在不在用 `file_exists`（InputDev `fstat`，只回状态）；`read_file` 只用来读小配置。
 20. **InputDev 的框记日志时把输入法预览文本（内联编码）拼回正文**：ArkUI `onChange` 把预览单独作第二个参数给，安卓的组合文本则在 EditText 内容里，断言按安卓口径。
+21. **标点「时中时英」多半是方案覆盖残留**：[58]–[61] 被打断会留下 `user/schema_overrides/wubi86.toml` 的 `[punct] mode = "english"`（方案级意图），手动拨回中文只在本代际有效，切一次方案又回英文；那组「备份 → 跑 → 写回」会把残留一轮轮传下去。前置里删掉并 `reload`。另：`emu-test.sh` 里 `[0]` 段在 `run_cmd` 等辅助函数定义之前，要用它们的前置放到函数定义之后。

@@ -344,6 +344,49 @@ fn candidate_update_carries_preedit_and_paging() {
     assert!(!items_now(&core).is_empty());
 }
 
+/// 中→英→中（切到英文方案再选回中文方案，即键盘的中 / 英键）后中文标点照旧：
+/// e2e [22]→[23] 实测切一个来回后逗号、句号都变成半角
+#[test]
+fn chinese_punct_survives_english_schema_round_trip() {
+    let Some((core, rec, _env)) = setup_exclusive("chinese_punct_survives_english_schema_round_trip") else {
+        return;
+    };
+    // SelectSchema 的 index = schemas() 里的位置
+    let schemas = core.schemas();
+    let chinese = schemas.iter().position(|s| s.active).expect("有活跃方案") as u32;
+    let Some(english) = schemas.iter().position(|s| s.id == "english") else {
+        return;
+    };
+    let english = english as u32;
+    let select = |index: u32| EngineCommand {
+        kind: 1,
+        index,
+        id: String::new(),
+    };
+    core.key_down(VK_A, 0);
+    core.key_down(VK_SPACE, 0);
+    settle();
+    let first = rec.status.lock().unwrap().last().cloned().expect("有状态推送");
+    assert!(first.chinese_punct, "新核心应是中文标点：{first:?}");
+    rec.status.lock().unwrap().clear();
+    // 有编码时切：键盘先回车把编码原文上屏（settleBeforeSwitch），再切方案
+    core.key_down(VK_A, 0);
+    core.key_down(VK_A, 0);
+    core.key_down(VK_RETURN, 0);
+    settle();
+    core.run_command(&select(english));
+    settle();
+    // 英文方案下换了个输入框（e2e 读写宿主框时焦点会在框间切）
+    core.focus_lost();
+    core.focus_gained();
+    settle();
+    core.run_command(&select(chinese));
+    settle();
+    let last = rec.status.lock().unwrap().last().cloned().expect("有状态推送");
+    assert!(last.chinese_mode && !last.latin_input, "回到中文方案：{last:?}");
+    assert!(last.chinese_punct, "回到中文方案后应仍是中文标点：{last:?}");
+}
+
 /// 模式命令走得通，且状态经推送回报（K 侧不自记开关态的前提）。
 #[test]
 fn engine_command_toggles_status() {

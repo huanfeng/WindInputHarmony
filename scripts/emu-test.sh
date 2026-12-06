@@ -631,6 +631,11 @@ ensure_cn_punct() {
     fi
     reset_pad
 }
+# 五笔的方案覆盖清回出厂：[58]–[61] 中途被打断会留下 [punct] mode = "english" 之类的覆盖，而那组又是
+# 「备份 → 跑 → 写回」，残留会一轮轮传下去——表现为切一次方案标点就回到英文（[22]→[23]、[4]、[25]、[37]）
+run_cmd "fdel:user/schema_overrides/wubi86.toml" 40
+run_cmd "reload" 40
+echo "  ${D_}五笔方案覆盖：$(file_exists user/schema_overrides/wubi86.toml)（应为 no）${N}"
 ensure_cn_punct
 
 section "[1] 五笔组合上屏：aa + 空格"

@@ -104,6 +104,7 @@ function withPreview(v: string, pv?: PreviewText): string {
 //   cfglist:<点分键>=<a~b~c>     字符串列表配置
 //   f64:<根>/<路径>=<base64>     写文件（file.write）；f64 空载荷 = 写空文件
 //   fdel:<根>/<路径>             删文件
+//   reload                       ReloadConfig（改了方案覆盖等文件后让核心重读）
 //   fread:<根>/<路径>            读文件，hilog「InputDev fread=<JSON>」（hilog 一行约 4KB，大文件会截断，判存在用 fstat）
 //   fstat:<根>/<路径>            文件状态，hilog「InputDev fstat=<JSON stat>」（只有存在与否 / 大小，不受文件大小影响）
 //   rot:land / rot:port          宿主窗口的方向（横屏 / 竖屏；hdc 没有旋转命令，靠宿主页自己申请）
@@ -282,6 +283,8 @@ async function runOne(cmd: string): Promise<void> {
       const w: window.Window = await window.getLastWindow(ctx);
       await w.setPreferredOrientation(rest === 'land' ? window.Orientation.LANDSCAPE : window.Orientation.PORTRAIT);
     }
+  } else if (op === 'reload') {
+    await rpc.callCore<boolean>('runCommand', [new EngineCmd(5, 0)]);
   } else if (op === 'schema') {
     await selectSchema(rest);
   } else if (op === 'rpc') {
