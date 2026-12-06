@@ -1,97 +1,11 @@
 // 「自定义键位」页的编辑模型：界面状态与 GestureOverride 之间的换算（移植自安卓
 // settings/KeymapEditModel.kt）。纯函数；页面本身只管摆控件。
 //
-// 依赖键盘区的类型（KeyDef / KeyAction / KeyOutput / Gesture / GestureOverride / KeymapMerge），
-// 键盘区的模块尚未落地，这里用最小本地类型顶上，字段与取值照安卓：
-// - KeyOutput 族：KeyOutputChar / Text / Template / Phrase / Func，用 kind 判别；
-// - Gesture：toml 名同安卓；
-// - KeyDef 只留 editable 要看的两项（id、动作种类），见 EditableKey；
-// - 已实现的功能白名单 IMPLEMENTED_FUNCS 照抄 KeymapMerge.IMPLEMENTED_FUNCS。
-// 键盘区落地后把这些换成它的导出即可（形状一致）。
-
-/** 手势 */
-export enum Gesture {
-  TAP,
-  SWIPE_UP,
-  SWIPE_DOWN,
-  LONG_PRESS,
-}
-
-export enum KeyOutputKind {
-  CHAR,
-  TEXT,
-  TEMPLATE,
-  PHRASE,
-  FUNC,
-}
-
-/** 手势触发后「做什么」；按 kind 取 text（字符 / 文本 / 模板 / 短语 id / 功能名都放在 text 里） */
-export class KeyOutput {
-  kind: KeyOutputKind;
-  /** CHAR 是单个字符；TEXT 是文本；TEMPLATE 是模板；PHRASE 是短语 id；FUNC 是功能名 */
-  text: string;
-
-  constructor(kind: KeyOutputKind, text: string) {
-    this.kind = kind;
-    this.text = text;
-  }
-
-  static char(c: string): KeyOutput {
-    return new KeyOutput(KeyOutputKind.CHAR, c);
-  }
-
-  static text(s: string): KeyOutput {
-    return new KeyOutput(KeyOutputKind.TEXT, s);
-  }
-
-  static template(s: string): KeyOutput {
-    return new KeyOutput(KeyOutputKind.TEMPLATE, s);
-  }
-
-  static phrase(id: string): KeyOutput {
-    return new KeyOutput(KeyOutputKind.PHRASE, id);
-  }
-
-  static func(name: string): KeyOutput {
-    return new KeyOutput(KeyOutputKind.FUNC, name);
-  }
-}
-
-export class GestureOverride {
-  output: KeyOutput | null;
-  bubble: KeyOutput[];
-
-  constructor(output: KeyOutput | null = null, bubble: KeyOutput[] = []) {
-    this.output = output;
-    this.bubble = bubble;
-  }
-}
-
-/** 键动作的种类（只区分 editable 关心的几种） */
-export enum EditableKeyAction {
-  TEXT,
-  SPACE,
-  BACKSPACE,
-  SPACER,
-  OTHER,
-}
-
-/** 键盘区 KeyDef 的最小替身：键位 id 与动作种类 */
-export class EditableKey {
-  id: string;
-  action: EditableKeyAction;
-
-  constructor(id: string, action: EditableKeyAction) {
-    this.id = id;
-    this.action = action;
-  }
-}
-
-/** 已实现的功能动作白名单（照 KeymapMerge.IMPLEMENTED_FUNCS） */
-export const IMPLEMENTED_FUNCS: Set<string> = new Set<string>([
-  'select_all', 'cut', 'copy', 'paste', 'undo', 'redo', 'para_start', 'para_end', 'clipboard', 'symbol_page',
-  'punct_toggle', 'one_hand', 'candidate_2', 'candidate_3',
-]);
+// 类型一律用键盘区的正式导出（keyboard/KeyboardLayout 的 KeyDef / KeyAction、keyboard/keymap/Keymap 的
+// Gesture / GestureOverride / KeyOutput、KeymapMerge 的功能白名单），不再留本地最小副本。
+import { KeyActionKind, KeyDef } from '../keyboard/KeyboardLayout';
+import { Gesture, GestureOverride, KeyGestureMap, KeyOutput, KeyOutputKind, LayerMap } from '../keyboard/keymap/Keymap';
+import { KeymapWriter } from '../keyboard/keymap/KeymapWriter';
 
 /** 单键编辑页里一行的「类型」 */
 export enum EditKind {
@@ -123,7 +37,7 @@ export const FUNC_CHOICES: string[] = [
   'select_all', 'cut', 'copy', 'paste', 'undo', 'redo', 'para_start', 'para_end',
   'clipboard', 'symbol_page', 'punct_toggle', 'one_hand', 'candidate_2', 'candidate_3',
 ];
-// 安卓在初始化时 check(FUNC_CHOICES ⊆ IMPLEMENTED_FUNCS)；这里由单测 funcChoicesAreAllImplementedAndLabelled 核对。
+// 安卓在初始化时 check(FUNC_CHOICES ⊆ KeymapMerge.IMPLEMENTED_FUNCS)；这里由单测 funcChoicesAreAllImplementedAndLabelled 核对。
 
 /** 模板的常用写法（输入框里也可以自己拼，如 `今天是{date_cn}`） */
 export const TEMPLATE_CHOICES: string[] = ['{date}', '{date_cn}', '{time}', '{datetime}', '{weekday}'];
@@ -132,8 +46,8 @@ export const TEMPLATE_CHOICES: string[] = ['{date}', '{date_cn}', '{time}', '{da
 export const QUICK_SYMBOLS: string = '《》〔〕「」『』·—…（）、';
 
 /** 能编辑的键：字符键与空格 / 中英等功能键；退格有自己的手势机，占位空白不是键 */
-export function keyEditable(key: EditableKey): boolean {
-  return key.id.length > 0 && key.action !== EditableKeyAction.SPACER && key.action !== EditableKeyAction.BACKSPACE;
+export function keyEditable(key: KeyDef): boolean {
+  return key.id.length > 0 && key.action.kind !== KeyActionKind.SPACER && key.action.kind !== KeyActionKind.BACKSPACE;
 }
 
 export function kindOf(o: KeyOutput | null): EditKind {
@@ -153,7 +67,7 @@ export function kindOf(o: KeyOutput | null): EditKind {
 }
 
 export function inputOf(o: KeyOutput | null): string {
-  return o === null ? '' : o.text;
+  return o === null ? '' : o.value;
 }
 
 /** 类型 + 输入 → 输出；空输入、不在白名单的功能名都得 null（= 这一行不覆盖） */
@@ -228,4 +142,48 @@ export function withGesture(edits: GestureEdits, keyId: string, gesture: Gesture
     out.set(keyId, g);
   }
   return out;
+}
+
+/** 页面编辑的层：本阶段只做字母层（数字 / 符号页的键位另议） */
+export const EDIT_LAYER: string = 'letters';
+
+/** 设置页写的覆盖文件（与手写的 keymap.toml 分开，叠加时手写的优先） */
+export const KEYMAP_EDITOR_FILE: string = 'keymap_editor.toml';
+
+/** 解析结果里字母层的覆盖 → 编辑状态（没有 = 空表） */
+export function editsOfLayers(layers: LayerMap): GestureEdits {
+  const out: GestureEdits = new Map<string, Map<Gesture, GestureOverride>>();
+  const l: KeyGestureMap | undefined = layers.get(EDIT_LAYER);
+  if (l !== undefined) {
+    l.forEach((v: Map<Gesture, GestureOverride>, k: string) => {
+      out.set(k, v);
+    });
+  }
+  return out;
+}
+
+/**
+ * 编辑状态 → keymap_editor.toml 的整份文本；没有任何覆盖返回 null（= 删文件，回到零开销）。
+ * 安卓 persist 里「写 tmp 再 rename」的原子性由 file.write 的原子写承担。
+ */
+export function editorFileText(edits: GestureEdits): string | null {
+  if (edits.size === 0) {
+    return null;
+  }
+  const layers: LayerMap = new Map<string, KeyGestureMap>();
+  layers.set(EDIT_LAYER, edits);
+  return KeymapWriter.write(layers);
+}
+
+/** 键盘布局页「自定义键位」入口的副标题 */
+export function keymapEntrySummary(count: number): string {
+  return count === 0 ? '点选键盘上的键，改它的上滑 / 下滑 / 长按' : `已自定义 ${count} 个键`;
+}
+
+export const KEYMAP_NOTE_HAND_WRITTEN: string = 'keymap.toml 里手写了这一项，优先于本页的设置';
+export const KEYMAP_HINT_NO_SELECTION: string = '点上面键盘里的一个键开始。圆点表示这个键已自定义；退格键有自己的手势，不能改。';
+
+/** 「全部恢复默认」确认框的正文 */
+export function keymapResetAllText(count: number): string {
+  return `本页自定义的 ${count} 个键都回到出厂 / 预设。手写的 keymap.toml 不受影响。`;
 }

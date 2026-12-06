@@ -1,19 +1,20 @@
 // 移植自安卓 app/src/test/.../settings/KeymapEditModelTest.kt（用例一一对应）
-// 键盘区的 KeyDef / KeyAction / KeyOutput / Gesture / KeymapMerge 尚未落地，用模块里的最小本地类型顶上
+// 类型取键盘区的正式导出（KeyDef / KeyAction / KeyOutput / Gesture / KeymapMerge）
 import { describe, expect, it } from 'vitest';
 import {
-  EditKind, EditableKey, EditableKeyAction, FUNC_CHOICES, Gesture, GestureEdits, GestureOverride, IMPLEMENTED_FUNCS,
-  KeyOutput, bubbleFromString, bubbleToString, inputOf, keyEditable, kindOf, outputOf, withGesture,
+  EditKind, FUNC_CHOICES, GestureEdits, bubbleFromString, bubbleToString, inputOf, keyEditable, kindOf, outputOf,
+  withGesture,
 } from '../../../entry/src/main/ets/settings/KeymapEditModel';
+import { KeyAction, KeyDef } from '../../../entry/src/main/ets/keyboard/KeyboardLayout';
+import { Gesture, GestureOverride, KeyOutput } from '../../../entry/src/main/ets/keyboard/keymap/Keymap';
+import { IMPLEMENTED_FUNCS, KeymapMerge } from '../../../entry/src/main/ets/keyboard/keymap/KeymapMerge';
 
-/** 照 KeymapMerge.funcLabel：没登记的功能名原样返回 */
 function funcLabel(name: string): string {
-  const labels: Record<string, string> = {
-    select_all: '全选', cut: '剪切', copy: '复制', paste: '粘贴', undo: '撤销', redo: '重做', para_start: '行首',
-    para_end: '行末', clipboard: '剪贴板', symbol_page: '符号', punct_toggle: '标点', one_hand: '单手',
-    candidate_2: '次选', candidate_3: '三选', history: '历史',
-  };
-  return labels[name] ?? name;
+  return KeymapMerge.funcLabel(name);
+}
+
+function keyOf(id: string, action: KeyAction): KeyDef {
+  return new KeyDef(id, action).withId(id);
 }
 
 describe('KeymapEditModel', () => {
@@ -41,7 +42,7 @@ describe('KeymapEditModel', () => {
 
   it('funcChoicesAreAllImplementedAndLabelled', () => {
     for (const f of FUNC_CHOICES) {
-      expect(IMPLEMENTED_FUNCS.has(f), f).toBe(true);
+      expect(IMPLEMENTED_FUNCS.includes(f), f).toBe(true);
       expect(funcLabel(f) !== f, f).toBe(true);
     }
   });
@@ -65,10 +66,47 @@ describe('KeymapEditModel', () => {
   });
 
   it('editableKeys', () => {
-    expect(keyEditable(new EditableKey('z', EditableKeyAction.TEXT))).toBe(true);
-    expect(keyEditable(new EditableKey('space', EditableKeyAction.SPACE))).toBe(true);
-    expect(keyEditable(new EditableKey('backspace', EditableKeyAction.BACKSPACE))).toBe(false);
-    expect(keyEditable(new EditableKey('spacer', EditableKeyAction.SPACER))).toBe(false);
-    expect(keyEditable(new EditableKey('', EditableKeyAction.TEXT))).toBe(false);
+    expect(keyEditable(keyOf('z', KeyAction.text('z')))).toBe(true);
+    expect(keyEditable(keyOf('space', KeyAction.SPACE))).toBe(true);
+    expect(keyEditable(keyOf('backspace', KeyAction.BACKSPACE))).toBe(false);
+    expect(keyEditable(keyOf('spacer', KeyAction.SPACER))).toBe(false);
+    expect(keyEditable(keyOf('', KeyAction.text('z')))).toBe(false);
+  });
+});
+
+// 以下是鸿蒙侧新增：页面与文件之间的换算（安卓在 KeymapEditorSection.kt 的 Compose 里，不单测）
+import { KeymapParser } from '../../../entry/src/main/ets/keyboard/keymap/KeymapParser';
+import { EDIT_LAYER, editorFileText, editsOfLayers, keymapEntrySummary, keymapResetAllText } from '../../../entry/src/main/ets/settings/KeymapEditModel';
+import { parseToml } from '../_support/toml';
+
+describe('KeymapEditModel 落盘', () => {
+  it('emptyEditsMeanDeleteFile', () => {
+    expect(editorFileText(new Map())).toBeNull();
+  });
+
+  it('writeThenParseRoundTripsSwipeUpAndBubble', () => {
+    let e: GestureEdits = new Map();
+    e = withGesture(e, 'q', Gesture.SWIPE_UP, new GestureOverride(KeyOutput.text('《')));
+    e = withGesture(e, 'q', Gesture.LONG_PRESS, new GestureOverride(null, bubbleFromString('「」')));
+    e = withGesture(e, 'a', Gesture.SWIPE_DOWN, new GestureOverride(KeyOutput.func('paste')));
+    const text = editorFileText(e) as string;
+    expect(text).toContain('[layer.letters.key.q]');
+    const back = editsOfLayers(KeymapParser.parseText(text, parseToml).layers);
+    expect(new Set(back.keys())).toEqual(new Set(['q', 'a']));
+    expect(inputOf(back.get('q')!.get(Gesture.SWIPE_UP)!.output)).toBe('《');
+    expect(bubbleToString(back.get('q')!.get(Gesture.LONG_PRESS)!.bubble)).toBe('「」');
+    expect(kindOf(back.get('a')!.get(Gesture.SWIPE_DOWN)!.output)).toBe(EditKind.FUNC);
+    expect(EDIT_LAYER).toBe('letters');
+  });
+
+  it('otherLayersAreIgnoredWhenReading', () => {
+    const r = KeymapParser.parseText('version = 1\n[layer.number.key.n1]\nswipe_up = { text = "x" }\n', parseToml);
+    expect(editsOfLayers(r.layers).size).toBe(0);
+  });
+
+  it('entrySummaryAndResetText', () => {
+    expect(keymapEntrySummary(0)).toBe('点选键盘上的键，改它的上滑 / 下滑 / 长按');
+    expect(keymapEntrySummary(3)).toBe('已自定义 3 个键');
+    expect(keymapResetAllText(2)).toBe('本页自定义的 2 个键都回到出厂 / 预设。手写的 keymap.toml 不受影响。');
   });
 });
