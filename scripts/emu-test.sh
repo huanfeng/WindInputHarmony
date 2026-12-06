@@ -428,9 +428,12 @@ tap_key SPACE
 check_match "长按 h 右移选小写 h（成码出字）" "$CN" "$(get_pad_text)"
 
 section "[21c] 边缘键 q / p 长按气泡被屏幕夹住，三个选项仍都够得着"
+# 气泡选大写 = Shift+小写：中文方案下进临时英文（安卓 v0.5.3 起，config input.temp_english.shift_behavior
+# 默认 temp_english），大写字母在编码栏，空格才上屏。安卓脚本的同条断言写于此前（直出大写），已过时
 reset_pad
 longpress_to q 20
-check "长按 q 右移 20dp 选中大写 Q（q 在最左，气泡夹偏）" "Q" "$(get_pad_text)"
+tap_key SPACE
+check "长按 q 右移 20dp 选中大写 Q（q 在最左，气泡夹偏；临时英文空格上屏）" "Q" "$(get_pad_text)"
 reset_pad
 longpress_to q 0
 check "长按 q 不动抬手出符号 1" "1" "$(get_pad_text)"
@@ -440,7 +443,8 @@ tap_key SPACE
 check_match "长按 q 右移到第三格选小写 q（成码出字）" "$CN" "$(get_pad_text)"
 reset_pad
 longpress_to p -92
-check "长按 p 左移到第一格选中大写 P" "P" "$(get_pad_text)"
+tap_key SPACE
+check "长按 p 左移到第一格选中大写 P（临时英文空格上屏）" "P" "$(get_pad_text)"
 reset_pad
 longpress_to p 0
 check "长按 p 不动抬手出符号 0" "0" "$(get_pad_text)"
@@ -656,7 +660,9 @@ check_match "左侧空白两次 = aa 出字" "$CN" "$(get_pad_text)"
 section "[21] 长按字母出大写"
 reset_pad
 longpress_to e -25
-check "长按 e 左移选中 E" "E" "$(get_pad_text)"
+# 同 [21c]：大写进临时英文，空格上屏
+tap_key SPACE
+check "长按 e 左移选中 E（临时英文空格上屏）" "E" "$(get_pad_text)"
 
 section "[22] 有编码时切中英先上屏字母原文"
 reset_pad
@@ -732,26 +738,21 @@ tap_xy $(( W / 2 )) "$BARY" 0.6
 check_match "点补全词上屏" '^[Bb]eau[a-z]+ $' "$(get_pad_text)"
 
 section "[28] 英文句首自动大写"
-# 句子框：安卓 TYPE_TEXT_FLAG_CAP_SENTENCES。鸿蒙 ArkUI TextInput 没有「句首大写」属性，宿主框给不出 capitalizeMode
+# 句子框：安卓 TYPE_TEXT_FLAG_CAP_SENTENCES；鸿蒙宿主框设 autoCapitalizationMode(SENTENCES)（API 20），
+# 输入法经 EditorAttribute.capitalizeMode 拿到。依赖 [27] 已切到英文
 use_field sentence
 reset_pad sentence
 sleep 1
 [[ -n "$(wait_english)" ]] || die "英文方案未就绪"
 tap_keys h i SPACE PERIOD h SPACE
 check "句首大写 + 句点后下一句又大写" "Hi. H " "$(get_pad_text)"
-
-section "[29] 密码框不自动大写、不补全"
-use_field password
-reset_pad password
-sleep 1
-tap_keys h i
-tap_key SPACE; tap_key SPACE
-check "密码框原样直输（不大写、不补全）" "hi  " "$(get_pad_text)"
 use_field multi
 reset_pad
 [[ -n "$(wait_english)" ]] || die "英文方案未就绪"
 reset_pad; tap_key LANG; sleep 3
 [[ -n "$(wait_chinese)" ]] || die "收尾切回中文失败"
+
+skip_section "[29] 密码框不自动大写、不补全" "平台差异：鸿蒙密码框（InputType.Password）由系统安全键盘接管，第三方输入法收不到 inputStart（实测 hilog 只有 com.huawei.hmos.inputmethod），直输路径无从测"
 
 section "[31] 上屏后联想：学会「我们 → 一直」后点联想首位"
 reset_pad
@@ -830,13 +831,10 @@ settle_bar
 before="$(get_pad_text)"
 swipe_xy "${KX[BS]}" "${KY[BS]}" "${KX[BS]}" $(( KY[BS] - ROWPX * 2 )) 800 0.6
 check "退格上滑删光标前（光标在末尾 = 全删）" "" "$(get_pad_text)"
-tb_tap 0
-quick_cell 2 0
-tap_xy $(( W / 4 )) $(( KBTOP + ROWPX * 7 / 2 )) 0.6      # 撤销（底行左半）
-check "撤销找回删掉的字" "$before" "$(get_pad_text)"
-tap_xy $(( W * 3 / 4 )) $(( KBTOP + ROWPX * 7 / 2 )) 0.6  # 重做（底行右半）
-check "重做再次删除" "" "$(get_pad_text)"
-panel_back
+# 编辑面板撤销 / 重做：平台差异。安卓发 Ctrl+Z / Ctrl+Shift+Z；鸿蒙 InputClient 不能向宿主发按键，
+# ExtendAction 只有全选 / 剪切 / 复制 / 粘贴（实测硬发 1、2 宿主无反应），按钮只弹「此输入框不支持撤销」
+echo "  ${C}SKIP${N}  撤销找回 / 重做再删：鸿蒙输入法无撤销通道（ExtendAction 无 UNDO/REDO），before='$before'"
+SKIPPED=$((SKIPPED + 1))
 reset_pad
 
 section "[48a] 退格上滑正上方：只删光标前，光标后的内容保留"

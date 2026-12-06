@@ -44,3 +44,38 @@ describe('HardwareKeys', () => {
     expect(HardwareKeys.map(NONE, 'é'.charCodeAt(0), false)).toBeNull();
   });
 });
+
+// 鸿蒙补充：事件不带字符（unicodeChar = 0，uitest 注入实测）时按美式布局从键码推字符
+describe('HardwareKeys.usLayoutChar', () => {
+  const ch = (code: number, shift = false, caps = false): string =>
+    String.fromCharCode(HardwareKeys.usLayoutChar(code, shift, caps));
+
+  it('字母：小写，Shift / CapsLock 大写，两者同按回小写', () => {
+    expect(ch(2017)).toBe('a');
+    expect(ch(2042)).toBe('z');
+    expect(ch(2018, true)).toBe('B');
+    expect(ch(2018, false, true)).toBe('B');
+    expect(ch(2018, true, true)).toBe('b');
+  });
+
+  it('数字与 Shift 符号', () => {
+    expect(ch(2000)).toBe('0');
+    expect(ch(2009)).toBe('9');
+    expect(ch(2001, true)).toBe('!');
+    expect(ch(2000, true)).toBe(')');
+  });
+
+  it('主键区标点', () => {
+    expect(ch(2043)).toBe(',');
+    expect(ch(2044, true)).toBe('>');
+    expect(ch(2061)).toBe('\\');
+    expect(ch(2063)).toBe('\'');
+    expect(ch(2063, true)).toBe('"');
+    expect(ch(2064, true)).toBe('?');
+  });
+
+  it('其它键（方向、功能键）不推', () => {
+    expect(HardwareKeys.usLayoutChar(2014, false, false)).toBe(0);
+    expect(HardwareKeys.usLayoutChar(2047, false, false)).toBe(0);
+  });
+});

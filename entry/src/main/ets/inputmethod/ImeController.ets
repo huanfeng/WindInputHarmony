@@ -42,7 +42,7 @@ import { RecentStore } from '../core/RecentStore';
 import { AssocHold, AssocHoldReason } from '../service/AssocHold';
 import { DeleteUndo } from '../service/DeleteUndo';
 import {
-  CapsMode, CaretMove, capsAtCursor, caretTarget, isCompositionPlaceholder,
+  anchorAfterDelete, CapsMode, CaretMove, capsAtCursor, caretTarget, isCompositionPlaceholder,
 } from '../service/EditorText';
 import {
   KeyAction, KeyActionKind, KeyboardDimens, KeyboardLayer, KeyDef, SkinGeometry as LayoutGeometry,
@@ -388,6 +388,12 @@ export class ImeController implements ImeHub {
     this.onFinishInput();
   };
   private onShowCb = (): void => {
+    // 键盘已显示时又来 keyboardShow = 用户点了输入框（实测：点已聚焦的框只来 editorAttribute + keyboardShow）。
+    // 安卓这一下是 onViewClicked → abandonComposition：编码是相对点之前的光标积累的，点了就作废。
+    // 宿主清空文本（编码不在宿主里，文本没变）时连 selectionChange / textChange 都没有，只剩这条信号
+    if (this.inputViewShown && this.composing) {
+      this.abandonComposition();
+    }
     this.onStartInputView();
   };
   private onHideCb = (): void => {
@@ -397,6 +403,9 @@ export class ImeController implements ImeHub {
     this.onUpdateSelection(oldBegin, oldEnd, newBegin, newEnd);
   };
   private onKeyEventCb = (event: InputKeyEvent): boolean => this.onHardKeyEvent(event);
+  private onTextChangeCb = (text: string): void => {
+    this.onTextChange(text);
+  };
   private onAttrCb = (attr: inputMethodEngine.EditorAttribute): void => {
     this.applyEditorAttribute(attr);
     this.applyEditorScene();
@@ -494,6 +503,7 @@ export class ImeController implements ImeHub {
     this.ability.on('setSubtype', this.onSubtypeCb);
     this.delegate.on('selectionChange', this.onSelectionCb);
     this.delegate.on('keyEvent', this.onKeyEventCb);
+    this.delegate.on('textChange', this.onTextChangeCb);
     this.delegate.on('editorAttributeChanged', this.onAttrCb);
   }
 
@@ -509,6 +519,7 @@ export class ImeController implements ImeHub {
     this.ability.off('setSubtype', this.onSubtypeCb);
     this.delegate.off('selectionChange', this.onSelectionCb);
     this.delegate.off('keyEvent', this.onKeyEventCb);
+    this.delegate.off('textChange', this.onTextChangeCb);
     this.delegate.off('editorAttributeChanged', this.onAttrCb);
     this.stopClipboardWatch();
     this.root.bar.dispose();
@@ -836,6 +847,8 @@ export class ImeController implements ImeHub {
    */
   private onHardKeyEvent(event: InputKeyEvent): boolean {
     const code = event.key.code as number;
+    hilog.debug(DOMAIN, TAG, 'hardKey action=%{public}d code=%{public}d uc=%{public}d shift=%{public}s', event.action,
+      code, event.unicodeChar, `${event.shiftKey}`);
     if (event.action === 1) {
       if (this.downHardKeys.has(code)) {
         if (!this.consumedHardKeys.has(code)) {
@@ -880,7 +893,10 @@ export class ImeController implements ImeHub {
     } else if (code === KeyCode.KEYCODE_DEL) {
       special = HardwareSpecialKey.BACKSPACE;
     }
-    const mapped = HardwareKeys.map(special, event.unicodeChar, event.ctrlKey || event.altKey || event.logoKey);
+    // 事件不带字符（uitest 注入、部分外接键盘）时按美式布局从键码推
+    const uc = event.unicodeChar > 0 ? event.unicodeChar :
+      HardwareKeys.usLayoutChar(code, event.shiftKey, event.capsLock);
+    const mapped = HardwareKeys.map(special, uc, event.ctrlKey || event.altKey || event.logoKey);
     if (mapped === null) {
       return false;
     }
@@ -917,6 +933,8 @@ export class ImeController implements ImeHub {
 
   private applyEditorAttribute(attr: inputMethodEngine.EditorAttribute): void {
     this.inputPattern = attr.inputPattern;
+    hilog.info(DOMAIN, TAG, 'editorAttribute pattern=%{public}d enter=%{public}d caps=%{public}s', attr.inputPattern,
+      attr.enterKeyType, `${attr.capitalizeMode}`);
     this.enterKeyType = attr.enterKeyType;
     const cm = attr.capitalizeMode;
     this.capsMode = cm === undefined ? CapsMode.NONE : (cm as number) as CapsMode;
@@ -980,6 +998,20 @@ export class ImeController implements ImeHub {
     }
     if (!this.hasInlineComposition) {
       this.reportPrecedingText();
+    }
+  }
+
+  /**
+   * 宿主文本变了（安卓：宿主 setText 会 restartInput → onStartInput 重置会话）。
+   * 鸿蒙宿主程序改文本不重启输入：光标没动时（例如空框打了编码后被清空，光标仍在 0）连
+   * selectionChange 都不来，组合态就残留到下一次输入。编码不在宿主里（未开内联），
+   * 文本变化又不是我们自己刚改的，就当输入框被重置，作废组合。
+   */
+  private onTextChange(text: string): void {
+    hilog.debug(DOMAIN, TAG, 'textChange len=%{public}d composing=%{public}s', text.length, `${this.composing}`);
+    if (this.composing && Date.now() - this.editor.lastOwnEditMs > OWN_EDIT_SETTLE_MS) {
+      this.abandonComposition();
+      this.deleteUndo.invalidate();
     }
   }
 
@@ -2022,7 +2054,7 @@ export class ImeController implements ImeHub {
     if (sel !== null && sel.start !== sel.end) {
       const selected = this.swipeSelected;
       this.editor.deleteBefore(1);
-      this.recordDeleted(selected, '');
+      this.recordDeleted(selected, '', sel.start);
     }
     this.swipeSelected = '';
   }
@@ -2036,12 +2068,15 @@ export class ImeController implements ImeHub {
     if (!this.editor.connected) {
       return;
     }
+    const sel0 = this.editor.selection();
     const selected = this.deleteSelectionIfAny();
     const before = this.editor.textBefore(CLEAR_ALL_MAX);
     if (before.length > 0) {
       this.editor.deleteBefore(before.length);
     }
-    this.recordDeleted(before + selected, '');
+    if (sel0 !== null) {
+      this.recordDeleted(before + selected, '', anchorAfterDelete(sel0.start, before.length));
+    }
   }
 
   /** 有选区就删掉选区，返回删掉的文字（读不到时为空串：恢复时少这一段） */
@@ -2087,6 +2122,7 @@ export class ImeController implements ImeHub {
     if (!this.editor.connected) {
       return;
     }
+    const sel0 = this.editor.selection();
     const selected = this.deleteSelectionIfAny();
     const before = this.editor.textBefore(CLEAR_ALL_MAX);
     const after = this.editor.textAfter(CLEAR_ALL_MAX);
@@ -2096,7 +2132,9 @@ export class ImeController implements ImeHub {
     if (after.length > 0) {
       this.editor.deleteAfter(after.length);
     }
-    this.recordDeleted(before + selected, after);
+    if (sel0 !== null) {
+      this.recordDeleted(before + selected, after, anchorAfterDelete(sel0.start, before.length));
+    }
   }
 
   /**
@@ -2124,15 +2162,17 @@ export class ImeController implements ImeHub {
     this.deleteUndo.onBackwardDelete(before, selected, old.start, old.end, now.start, now.end, Date.now());
   }
 
-  /** 扩选删 / 删光标前 / 清空之后：记一条，恢复点 = 删完后的光标 */
-  private recordDeleted(before: string, after: string): void {
+  /**
+   * 扩选删 / 删光标前 / 清空之后：记一条。恢复点 anchor 由调用方按删前选区推算（anchorAfterDelete）：
+   * 安卓删完再读选区，鸿蒙删完立刻读到的光标多半还是删前的，不能用。
+   */
+  private recordDeleted(before: string, after: string, anchor: number): void {
     if (this.directInput) {
       return;
     }
-    const now = this.editor.selection();
-    if (now !== null && now.start === now.end) {
-      this.deleteUndo.record(before, after, now.start);
-    }
+    hilog.debug(DOMAIN, TAG, 'deleteUndo.record before=%{public}d after=%{public}d anchor=%{public}d', before.length,
+      after.length, anchor);
+    this.deleteUndo.record(before, after, anchor);
   }
 
   /** 退格下滑抬手：把最近一次删除放回原处（清空则先放前段、再放后段，光标停在中间） */
@@ -2144,7 +2184,10 @@ export class ImeController implements ImeHub {
     if (sel === null) {
       return;
     }
+    const canRestore = this.deleteUndo.canRestore;
     const e = this.deleteUndo.take(sel.start, sel.end);
+    hilog.debug(DOMAIN, TAG, 'restore sel=%{public}d,%{public}d had=%{public}s got=%{public}s', sel.start, sel.end,
+      `${canRestore}`, `${e !== null}`);
     if (e === null) {
       return;
     }
@@ -2162,7 +2205,10 @@ export class ImeController implements ImeHub {
     return !this.composing && this.deleteUndo.canRestore;
   }
 
-  /** 撤销 / 重做：安卓发 Ctrl+Z / Ctrl+Shift+Z；鸿蒙 InputClient 没有发组合键的接口，做不到 */
+  /**
+   * 撤销 / 重做：安卓发 Ctrl+Z / Ctrl+Shift+Z；鸿蒙 InputClient 没有发按键的接口，ExtendAction 公开枚举只有
+   * 全选 / 剪切 / 复制 / 粘贴（0、3、4、5）。实测（API 26 模拟器）硬发 1、2 宿主框无反应，做不到，只提示
+   */
   private sendUndoRedo(redo: boolean): void {
     if (this.composing) {
       this.abandonComposition();
@@ -2678,6 +2724,7 @@ export class ImeController implements ImeHub {
         return;
       }
       const recent = this.recentSymbolStore.list();
+      hilog.debug(DOMAIN, TAG, 'symbolPage recent=%{public}d composing=%{public}s', recent.length, `${this.composing}`);
       if (recent.length === 0) {
         return;
       }

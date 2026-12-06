@@ -192,17 +192,17 @@ export class EditorBridge {
     }
   }
 
-  /** 相对移动光标（正右负左），单位 UTF-16 码元：取绝对位置再设，失败退回方向键 */
+  /**
+   * 相对移动光标（正右负左），单位 UTF-16 码元（核心 MoveCursor，如自动配对后退回一对引号之间）。
+   * 安卓取 getExtractedText 的绝对位置再 setSelection；鸿蒙紧跟在 insertText 之后读光标
+   * （getTextIndexAtCursor / selectionChange）拿到的还是插入前的位置，按它设绝对选区会落空。
+   * 方向键是相对移动、与插入走同一条通道按序执行，不依赖光标回报，所以直接连发方向键。
+   */
   moveCursor(delta: number): void {
     if (this.client === null || delta === 0) {
       return;
     }
-    const sel = this.selection();
-    if (sel !== null) {
-      const pos = Math.max(sel.end + delta, 0);
-      this.setSelection(pos, pos);
-      return;
-    }
+    this.markEdit();
     this.moveCursorByKeys(delta);
   }
 

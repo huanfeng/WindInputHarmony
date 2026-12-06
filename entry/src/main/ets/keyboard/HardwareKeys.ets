@@ -27,6 +27,13 @@ export class HardwareMapped {
   }
 }
 
+/** 美式布局 Shift+0…9 */
+const US_SHIFTED_DIGITS = ')!@#$%^&*(';
+/** 主键区标点键码：, . ` - = [ ] \\ ; ' / */
+const US_PUNCT_CODES: number[] = [2043, 2044, 2056, 2057, 2058, 2059, 2060, 2061, 2062, 2063, 2064];
+const US_PUNCT_PLAIN = ',.`-=[]\\;\'/';
+const US_PUNCT_SHIFTED = '<>~_+{}|:"?';
+
 export class HardwareKeys {
   /**
    * @param special 编辑键种类，不是编辑键传 NONE
@@ -61,5 +68,28 @@ export class HardwareKeys {
       return new HardwareMapped(KeyAction.text(c), false);
     }
     return null;
+  }
+
+  /**
+   * 事件里没带字符（unicodeChar = 0）时按美式布局从键码推字符码。
+   * 安卓 KeyEvent 总能经 KeyCharacterMap 取到字符；鸿蒙实测 uitest 注入的按键（以及部分外接键盘）
+   * unicodeChar 为 0，不推的话字母键一律交回宿主直输，进不了引擎。
+   * 只认字母、数字与主键区标点（键码见 @ohos.multimodalInput.keyCode）；其余返回 0。
+   */
+  static usLayoutChar(keyCode: number, shift: boolean, capsLock: boolean): number {
+    if (keyCode >= 2017 && keyCode <= 2042) {
+      const upper = shift !== capsLock;
+      return (upper ? 0x41 : 0x61) + keyCode - 2017;
+    }
+    if (keyCode >= 2000 && keyCode <= 2009) {
+      const digit = keyCode - 2000;
+      return shift ? US_SHIFTED_DIGITS.charCodeAt(digit) : 0x30 + digit;
+    }
+    for (let i = 0; i < US_PUNCT_CODES.length; i++) {
+      if (US_PUNCT_CODES[i] === keyCode) {
+        return (shift ? US_PUNCT_SHIFTED : US_PUNCT_PLAIN).charCodeAt(i);
+      }
+    }
+    return 0;
   }
 }

@@ -15,21 +15,21 @@
 | onCreateInputView | setupRoot + createPanel + pages/Keyboard | Panel.setUiContent 加载页面；Model 经 AppStorage 共享 |
 | onEvaluateFullscreenMode / onEvaluateInputViewShown | — | 鸿蒙无全屏抽取模式，不需要 |
 | onShowInputRequested / refreshHardKeyboardOnly | 未做 | 没有「接了物理键盘」的查询接口；applyHardKeyboardOnly 已留 |
-| onKeyDown / onKeyUp / hardKeyToEngine | onHardKeyEvent / hardKeyToEngine | KeyboardDelegate 'keyEvent' |
+| onKeyDown / onKeyUp / hardKeyToEngine | onHardKeyEvent / hardKeyToEngine | KeyboardDelegate 'keyEvent'；事件不带字符（unicodeChar=0，uitest 注入实测）时用 HardwareKeys.usLayoutChar 按美式布局从键码推 |
 | applyKeyboardDimens / effectiveGeometry / configuredRowHeightDp / barDims | 同名 | |
 | （窗口尺寸） | checkPanelSize / querySystemInset | adjustPanelRect(FLG_FIXED, EnhancedPanelRect)，顶部余量不在 inputRegion；横竖屏分别算、按 70% 上限夹 |
 | onStartInput / onStartInputView | onStartInput(inputStart) / onStartInputView(keyboardShow) + applyEditorAttribute | |
 | onUpdateSelection | onUpdateSelection（selectionChange） | 无 candidatesStart/End；用「自己 400ms 内改过」区分外部移动 |
-| onViewClicked | 并入 onUpdateSelection | 鸿蒙无点击回调 |
+| onViewClicked | onShowCb（键盘已显示又来 keyboardShow）+ onUpdateSelection + onTextChange | 鸿蒙无点击回调：点已聚焦的框实测只来 editorAttribute + keyboardShow，这时有编码就作废；宿主改文本（textChange 非自己所致）同样作废 |
 | onUpdateEditorToolType | — | 无对应 |
-| reportPrecedingText / updateAutoCaps / noAutoCapField | 同名 + service/EditorText.capsAtCursor | TextUtils.getCapsMode 移植为纯函数 |
+| reportPrecedingText / updateAutoCaps / noAutoCapField | 同名 + service/EditorText.capsAtCursor | TextUtils.getCapsMode 移植为纯函数；大写方式取 EditorAttribute.capitalizeMode（宿主 autoCapitalizationMode，API 20） |
 | onFinishInputView / onFinishInput / abandonComposition / clearInlineComposition | 同名 | 内联组合用 setPreviewText，宿主不支持时退回条区预编辑 |
-| isPasswordField / enterActionLabel / enterPerformsAction | isPasswordPattern 等辅助函数 | 按 TextInputType / EnterKeyType |
+| isPasswordField / enterActionLabel / enterPerformsAction | isPasswordPattern 等辅助函数 | 按 TextInputType / EnterKeyType。ArkUI 密码框（InputType.Password）由系统安全键盘接管，第三方输入法收不到 inputStart（实测），直输分支只对拿得到的密码类 pattern 生效 |
 | applyEditorScene / refreshSchemaKeys / settleBeforeSwitch | 同名 | |
 | t9* / schemeType / syncT9 / refreshT9 / onSideReading | 同名 | schemeType 经 core.schemaSettings(id).engineType |
 | keyboardEntries / hiddenSchemas / currentEntryIndex | 同名 | |
 | onUiEvent / applyEdits | onUiEvent / onCandidateFrame / onStatus / deliverResult / applyEdits | |
-| isCompositionPlaceholder / moveCursor | service/EditorText + EditorBridge.moveCursor | |
+| isCompositionPlaceholder / moveCursor | service/EditorText + EditorBridge.moveCursor | moveCursor 用方向键相对移动：紧跟上屏读到的光标还是上屏前的，按绝对位置设会落空（自动配对后光标没进引号间） |
 | showToast | showToast → 页面 promptAction | 面板页未加载时只写日志 |
 | engineKey / onKeyFunc / onKeyPhrase / onKeyAction / performKeyAction | 同名 | |
 | onBarTouch / holdWhileShowing / 候选长按菜单 / copyCandidate | 同名 | 复制走 pasteboard |
@@ -37,9 +37,9 @@
 | onCandidateSelected / onNeedMoreCandidates / toggleLanguage | 同名 | |
 | syncSubtypes / applySystemSchema / onCurrentInputMethodSubtypeChanged | 未做 | 鸿蒙子类型是静态声明的，不能按方案动态增删 |
 | onKeyLongPress / 首启方案选择 / showSchemaPicker / selectSchemaFromKey / longPress* | 同名 | |
-| onCursorMove / 退格手势（Select / SwipeDelete / Restore / ClearAll…） | 同名 + PanelBackspace | |
+| onCursorMove / 退格手势（Select / SwipeDelete / Restore / ClearAll…） | 同名 + PanelBackspace | 扩选删 / 删光标前 / 清空的恢复点按删前选区推算（EditorText.anchorAfterDelete）：删完立刻读的光标是删前的 |
 | selectionOf | EditorBridge.selection() | 无 getSelectedText：先记下选中文字再建选区 |
-| sendUndoRedo | 只弹提示 | 鸿蒙不能向宿主发 Ctrl+Z |
+| sendUndoRedo | 只弹提示 | 鸿蒙不能向宿主发 Ctrl+Z；ExtendAction 公开值只有 0/3/4/5，实测硬发 1、2 宿主无反应 |
 | 工具栏 / 快捷面板 / 键盘选择 / 固定项 | 同名 | |
 | openSettings / onOpenSettings / onSideCustomize | 同名 | startAbility 带 settings_page 等参数；EntryAbility 尚未解析这些参数 |
 | onSwitchInputMethod | inputMethod.getSetting().showOptionalInputMethods() | |
@@ -48,7 +48,7 @@
 | onToggleExpanded / onPasteSuggestion / refreshReadings / 展开候选 | 同名 | |
 | 文本编辑（onEditAction / moveCaret / lineStart / lineEnd） | onEditAction / moveCaret / moveCaretByKeys | 行首/尾用方向键 HOME/END；全选/剪切/复制/粘贴走 sendExtendAction |
 | 剪贴板监听 | startClipboardWatch / readSystemClip → ClipboardStore.offerClip | pasteboard 'update' |
-| 表情 / 符号面板回调 | 同名 + setBarFrame / showT9Symbols | 最近使用经 preferences |
+| 表情 / 符号面板回调 | 同名 + setBarFrame / showT9Symbols | 最近使用经 preferences（putSync + flushSync，force-stop 不丢） |
 | commitDirect | 同名 | |
 
 ## InputConnection 对照
@@ -66,7 +66,7 @@ getSelectedText、发 Ctrl+Z/Ctrl+Shift+Z。
 
 ## 未完成
 
-- 物理键盘专用模式检测、动态子类型同步、语音输入、撤销/重做（平台限制）。
+- 物理键盘专用模式检测、动态子类型同步、语音输入、撤销/重做（平台限制）、密码框（系统安全键盘接管，平台限制）。
 - mobile/icons 用户图标覆盖未接（面板用内置图标）。
 - getSystemPanelCurrentInsets 是 API 21，compatibleSdkVersion 15 的设备上会走异常分支（底部不补系统条）。
-- 横屏、单手、长按菜单、候选长按卡片、退格手势、皮肤切换尚未在模拟器上逐项点验。
+- 横屏、单手、长按菜单、候选长按卡片、皮肤切换尚未在模拟器上逐项点验。

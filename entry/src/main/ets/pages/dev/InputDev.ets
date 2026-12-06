@@ -140,8 +140,10 @@ struct InputDev {
           log('number', v);
         })
       // 安卓 TestPad 的「句子」场景：英文句首自动大写（宿主侧的大小写模式由系统按框属性给）
+      // 句首大写框（安卓 TYPE_TEXT_FLAG_CAP_SENTENCES）：API 20 起 ArkUI 才有 autoCapitalizationMode
       TextInput({ placeholder: 'sentence', text: this.sentence })
         .id('sentence')
+        .autoCapitalizationMode(AutoCapitalizationMode.SENTENCES)
         .onChange((v: string) => {
           this.sentence = v;
           log('sentence', v);

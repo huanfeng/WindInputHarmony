@@ -19,7 +19,7 @@ import { TextFile } from '../core/UserConfig';
 import { DataFile } from '../keyboard/LayoutRepository';
 import { SkinFileSystem } from '../skin/SkinStore';
 import { ClipboardFs } from '../core/ClipboardStore';
-import { RecentPrefs } from '../core/RecentStore';
+import { RecentPrefs, decodePrefsText, encodePrefsText } from '../core/RecentStore';
 
 /** TOML 文本 → TomlTable（绑定层 tomlToJson，与核心同一份解析器）；语法错抛 Error */
 export function parseToml(text: string): TomlTable {
@@ -221,12 +221,14 @@ export class PrefsRecent implements RecentPrefs {
 
   getString(key: string): string | null {
     const v = this.prefs.getSync(key, '') as string;
-    return v.length === 0 ? null : v;
+    return v.length === 0 ? null : decodePrefsText(v);
   }
 
   putString(key: string, value: string): void {
-    this.prefs.putSync(key, value);
-    this.prefs.flush();
+    // 条目以控制字符分隔，原样存重启后读不回（见 encodePrefsText）
+    this.prefs.putSync(key, encodePrefsText(value));
+    // 同步落盘：最近使用 / 键盘状态写完进程可能马上被杀（force-stop、系统回收），异步 flush 会丢
+    this.prefs.flushSync();
   }
 }
 
@@ -245,7 +247,8 @@ export class StatePrefs {
 
   putString(key: string, value: string): void {
     this.prefs.putSync(key, value);
-    this.prefs.flush();
+    // 同步落盘：最近使用 / 键盘状态写完进程可能马上被杀（force-stop、系统回收），异步 flush 会丢
+    this.prefs.flushSync();
   }
 
   getBoolean(key: string, def: boolean): boolean {
@@ -254,7 +257,8 @@ export class StatePrefs {
 
   putBoolean(key: string, value: boolean): void {
     this.prefs.putSync(key, value);
-    this.prefs.flush();
+    // 同步落盘：最近使用 / 键盘状态写完进程可能马上被杀（force-stop、系统回收），异步 flush 会丢
+    this.prefs.flushSync();
   }
 
   /** 字符串集合（安卓 putStringSet）：存成 JSON 数组 */

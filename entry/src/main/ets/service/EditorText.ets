@@ -191,3 +191,13 @@ export function capsAtCursor(mode: CapsMode, before: string): boolean {
       return false;
   }
 }
+
+/**
+ * 扩选删 / 删光标前 / 清空之后的恢复点（DeleteUndo.record 的 anchor）：删前选区起点往前退掉
+ * 删去的光标前文长度。安卓删完再读选区即可；鸿蒙删完立刻读光标（getTextIndexAtCursor）
+ * 往往还是删前的位置，按它记恢复点，等删除自己的光标回报一到记录就被当成「光标离开」作废，
+ * 所以改按删前的选区推算。
+ */
+export function anchorAfterDelete(selStart: number, deletedBeforeLen: number): number {
+  return Math.max(selStart - deletedBeforeLen, 0);
+}

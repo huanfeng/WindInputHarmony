@@ -68,3 +68,8 @@ scripts/emu-test.sh --skip-install --only 21,5-13,48c   # 只跑选中分组（�
 10. **没有无障碍节点。** 键、候选、面板格子是 Canvas 自绘，`dumpLayout` 里看不到（安卓 `uiautomator --windows` 能看到
    虚拟节点）。凡安卓靠「按文字 / 描述找节点」的断言（[42] 无障碍、[69] 面板标题、[74] 格子顺序…）鸿蒙只能按坐标点、
    用功能结果间接断言，或标 SKIP。
+11. **密码框不归第三方输入法。** `InputType.Password` 的框由系统安全键盘接管（hilog 只有 `com.huawei.hmos.inputmethod`，截屏全黑），
+   [29] 标 SKIP。
+12. **uitest keyEvent 注入的按键 `unicodeChar` 为 0。** 输入法按键码兜底推字符（HardwareKeys.usLayoutChar），[44] 才进得了引擎。
+13. **宿主清空不一定有任何回调。** 编码不写进宿主（默认不开内联）时，清空前后文本、光标都没变，selectionChange / textChange 都不来；
+   靠 `reset_pad` 的「再点一下输入框」（键盘已显示又来 keyboardShow，对应安卓 onViewClicked）作废组合。

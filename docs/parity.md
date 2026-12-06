@@ -90,6 +90,8 @@
 | 系统自动备份（backup_rules） | `BackupExtensionAbility` | 待定 |
 | OAuth 回跳（Custom Tabs + 自定义 scheme） | `skills.uris` 接回跳；验证码登录方式兜底 | 待定 |
 | 文件关联打开 .wpkg | `module.json5` skills 声明 uri/type | 待定 |
+| 密码框直输（不进引擎、不学习） | ArkUI 密码框由系统安全键盘接管，第三方输入法收不到 inputStart（实测）；直输分支保留给拿得到的密码类 pattern | 🔀 |
+| 编辑面板撤销 / 重做（发 Ctrl+Z / Ctrl+Shift+Z） | InputClient 不能发按键，ExtendAction 无 UNDO/REDO（实测硬发 1、2 无效）；按钮只弹「此输入框不支持撤销」 | 🔀 |
 
 
 ## Android 单元测试对照（77 个文件）
@@ -176,8 +178,8 @@
 
 ## 端到端用例对照（emu-test，同编号）
 
-鸿蒙列按 2026-12-06 在 DevEco 模拟器（API 26）上实跑 `scripts/emu-test.sh` 的结果填写（用法、手势能力、鸿蒙特有的坑见 [e2e.md](e2e.md)）：
-✅ 全过　❌ 有失败（备注写现象与疑似位置，**未改产品代码**）　⛔ 平台不适用　⬜ 暂未覆盖（备注写原因：多数是设置页 e2e 未移植、
+鸿蒙列按 2026-12-06 在 DevEco 模拟器（API 26）上实跑 `scripts/emu-test.sh` 的结果填写（首轮失败分组修复后重跑，备注写根因与修法）（用法、手势能力、鸿蒙特有的坑见 [e2e.md](e2e.md)）：
+✅ 全过　❌ 有失败（备注写现象与疑似位置）　⛔ 平台不适用　⬜ 暂未覆盖（备注写原因：多数是设置页 e2e 未移植、
 或需写核心配置 / 面板坐标未标定）。「安卓脚本」列是安卓侧用例所在文件。
 
 | # | 用例 | 安卓脚本 | 鸿蒙 | 备注 |
@@ -203,19 +205,19 @@
 | 18 | 有编码时滑退格清编码，不动正文 | emu-test.sh | ✅ | emu-test 通过（1 项） |
 | 19 | 有编码时回车上屏编码原文 | emu-test.sh | ✅ | emu-test 通过（1 项） |
 | 20 | 第 2 行缩进的半键空白归最近的键 | emu-test.sh | ✅ | emu-test 通过（1 项） |
-| 21 | 长按字母出大写 | emu-test.sh | ❌ | 同 [21c]：长按 e 左移选中的大写 E 没直接上屏，留在组合态（[22] 读到 'Eaa' 是它的残留）（PASS 0 / FAIL 1） |
-| 21b | 长按字母不动抬手出符号；右移选小写 | emu-test.sh | ❌ | 自动配对出“”后光标没落在引号之间（逗号上屏在引号之后）。疑似 ImeController OP_MOVE_CURSOR → EditorBridge.moveCursor：用提交前的旧选区（selectionChange 还没到）算目标位置，或 moveCursorSync 未生效（PASS 2 / FAIL 1） |
-| 21c | 边缘键 q / p 长按气泡被屏幕夹住，三个选项仍都够得着 | emu-test.sh | ❌ | 长按气泡选中的大写字母 / 数字没有直接上屏，留在组合态（之后空格才一并出「Q1q」）。KeyboardLogic 按「Shift+小写」发 Text(lower)+shifted=true，疑似 ImeController.engineKey 的 KEY_CHAR 对 shifted 未直上屏大写；[21d] 的符号 3 路径正常（PASS 0 / FAIL 6） |
+| 21 | 长按字母出大写 | emu-test.sh | ✅ | 修复后通过（1 项）。气泡选大写 = Shift+小写，中文方案下进临时英文（同安卓 v0.5.3 起的 shift_behavior=temp_english），断言改为「空格上屏 E」；安卓脚本同条断言写于此前（直出大写），已过时。原失败的根因是组合态在宿主清空后残留：编码不在宿主里、文本与光标都没变，selectionChange / textChange 都不来——现把「键盘已显示时又来 keyboardShow」（= 点了输入框，安卓 onViewClicked）当作作废组合的信号 |
+| 21b | 长按字母不动抬手出符号；右移选小写 | emu-test.sh | ✅ | 修复后通过（3 项）。根因：OP_MOVE_CURSOR 按「上屏后立刻读的光标」设绝对选区，读到的是上屏前的位置；EditorBridge.moveCursor 改用方向键相对移动 |
+| 21c | 边缘键 q / p 长按气泡被屏幕夹住，三个选项仍都够得着 | emu-test.sh | ✅ | 修复后通过（6 项）。同 [21]（大写进临时英文，断言补空格；清空后组合残留已修） |
 | 21d | 单次 Shift 下长按气泡选符号：选完复位，下一字母不再大写 | emu-test.sh | ✅ | emu-test 通过（1 项） |
-| 21e | 字母层默认符号（小米输入法）：中文 h“ j” m、，英文 h' j& m/ | emu-test.sh | ❌ | 英文 / 中文符号上滑全过；仅「左引号配对后光标在两引号之间」同 [21b]（光标没移进引号间）（PASS 10 / FAIL 1） |
-| 22 | 有编码时切中英先上屏字母原文 | emu-test.sh | ❌ | 「切英文前编码原文上屏」读到 'Eaa'：[21] 的 E 残留在组合态，切中英本身（先上屏 aa）行为正常（PASS 1 / FAIL 1） |
+| 21e | 字母层默认符号（小米输入法）：中文 h“ j” m、，英文 h' j& m/ | emu-test.sh | ✅ | 修复后通过（11 项）。配对引号光标同 [21b] |
+| 22 | 有编码时切中英先上屏字母原文 | emu-test.sh | ✅ | 修复后通过（2 项）。[21] 的组合残留已修 |
 | 23 | 123 层：中文模式下的半角句点与中文句号 | emu-test.sh | ✅ | emu-test 通过（2 项） |
 | 24 | 九宫格数字键盘 | emu-test.sh | ✅ | emu-test 通过（2 项） |
 | 25 | 分类符号页：锁定后选符号上屏并停在本页、退格、返回 | emu-test.sh | ✅ | emu-test 通过（3 项） |
-| 26 | 符号页：最近用过的放条区（重启后保留），常用格子不重复；点条区的符号也自动退回 | emu-test.sh | ❌ | 重启后点条区第一项没出「。」、符号页格子也读不到：疑似最近符号（RecentStore）没落盘 / 重启后条区没摆最近，或 force-stop 后输入法进程重建时序（需单独查 panels/SymbolPanel 与 core/RecentStore）（PASS 0 / FAIL 2） |
+| 26 | 符号页：最近用过的放条区（重启后保留），常用格子不重复；点条区的符号也自动退回 | emu-test.sh | ✅ | 修复后通过（2 项）。根因：最近符号以 U+0001 分隔存进 preferences，进程内读得回、重启后整条丢失（只有一个符号、不含分隔符时留得住）。PrefsRecent 落盘前转成 JSON 字面量（core/RecentStore encodePrefsText），并改 flushSync |
 | 27 | 英文补全：点候选上屏补全词并自动加空格 | emu-test.sh | ✅ | emu-test 通过（1 项） |
-| 28 | 英文句首自动大写 | emu-test.sh | ❌ | 宿主框没有「句首大写」属性（ArkUI TextInput 无 capitalizeMode，InputDev 的 sentence 框给不出），无法断言；引擎侧 capsAtCursor 有单测（PASS 0 / FAIL 1） |
-| 29 | 密码框不自动大写、不补全 | emu-test.sh | ❌ | 密码框读回为空：键盘按直出路径 commitText，但 InputDev 密码框的 onChange 没收到字母（空格也被吞），待查是 ArkUI Password 框的 onChange 值还是 EditorBridge 对密码框的写入（PASS 0 / FAIL 1） |
+| 28 | 英文句首自动大写 | emu-test.sh | ✅ | 修复后通过（1 项）。宿主 sentence 框加 autoCapitalizationMode(SENTENCES)（ArkUI API 20），输入法经 EditorAttribute.capitalizeMode 判句首 |
+| 29 | 密码框不自动大写、不补全 | emu-test.sh | ⛔ | 平台差异：鸿蒙密码框（InputType.Password）由系统安全键盘接管，第三方输入法收不到 inputStart（实测 hilog 只有 com.huawei.hmos.inputmethod，截屏全黑），直输分支在鸿蒙上测不到；用例改 SKIP |
 | 31 | 上屏后联想：学会「我们 → 一直」后点联想首位 | emu-test.sh | ✅ | emu-test 通过（1 项） |
 | 32 | 联想态按空格出空格 | emu-test.sh | ✅ | emu-test 通过（1 项） |
 | 33 | 联想态按退格直接删字、回车直接换行（移动端不让联想拦正事） | emu-test.sh | ✅ | emu-test 通过（2 项） |
@@ -230,12 +232,12 @@
 | 41 | 首次使用：第一次弹键盘先出方案卡片，选完不再出 | emu-test.sh | ⬜ | 未覆盖：需要清「已弹过」偏好，输入法沙箱读写不了 |
 | 42 | 无障碍：键与候选是读屏看得见、可按的虚拟节点 | emu-test.sh | ⬜ | 未覆盖：鸿蒙键盘 / 候选是 Canvas 自绘，dumpLayout 里只有容器、看不到键与候选节点：安卓的虚拟节点（AccessibilityDelegate）尚未移植 |
 | 43 | 单手模式：快捷面板开、收窄后照常打字、换边、退出 | emu-test.sh | ⬜ | 未覆盖：安卓按无障碍节点点键；鸿蒙单手条的「换边 / 退出单手」是 ArkUI 文字，可用 dumpLayout 找，键盘收窄后的键位需另算 |
-| 44 | 物理键盘：按键进引擎、快捷键放行、只露条区 | emu-test.sh | ❌ | uitest keyEvent 注入的物理键没有进引擎（中文方案下 aa + 空格 原样出「aa 」、Shift+B 出「 B」）：疑似 InputMethodService 的 onKeyEvent 回调在模拟器 / uitest 注入路径下没触发（[11] 英文下物理键「看起来能用」只是宿主直接收了字母）。「只露条区」部分未测（PASS 0 / FAIL 2） |
+| 44 | 物理键盘：按键进引擎、快捷键放行、只露条区 | emu-test.sh | ✅ | 修复后通过（2 项）。根因：uitest 注入的按键事件 unicodeChar = 0，HardwareKeys 按字符映射全落空、交回宿主；现按美式布局从键码推字符（HardwareKeys.usLayoutChar）。Shift+字母同 [21] 进临时英文，断言补空格。「只露条区」未测 |
 | 45 | 软键盘数字不选候选、工具栏常驻按钮 | emu-test.sh | ✅ | emu-test 通过（2 项） |
 | 46 | 命令短语：打开出厂关闭的时间戳 tmts，打出来，再恢复默认 | emu-test.sh | ⬜ | 未覆盖：需设置页操作命令短语开关，设置页 e2e 未移植 |
 | 47 | 拼音首单元读法：xian 展开后左栏点 xi，候选换成 xi'an 的（西安） | emu-test.sh | ⬜ | 未覆盖：需切到全拼方案 + 展开候选面板坐标 |
 | 47 | 横屏：键盘铺满整宽（挖孔在侧边）、输入框不被挤出屏外、照常打字 | emu-test.sh | ⬜ | 未覆盖：模拟器旋转需 DevEco 侧操作，hdc 无 wm size / 旋转命令 |
-| 48 | 退格上滑正上方删光标前，编辑面板撤销找回、重做再删 | emu-test.sh | ❌ | 退格上滑删光标前、重做都过；编辑面板「撤销」没找回删掉的字：鸿蒙 InputClient 没有 Ctrl+Z（EditorBridge 注释「撤销 / 重做做不到」，parity 平台差异）（PASS 2 / FAIL 1） |
+| 48 | 退格上滑正上方删光标前，编辑面板撤销找回、重做再删 | emu-test.sh | ✅ | 删光标前通过（1 项）；撤销 / 重做 SKIP——平台差异：InputClient 不能向宿主发按键，ExtendAction 公开值只有全选 / 剪切 / 复制 / 粘贴（0、3、4、5），实测硬发 1、2 宿主无反应 |
 | 48a | 退格上滑正上方：只删光标前，光标后的内容保留 | emu-test.sh | ✅ | emu-test 通过（2 项） |
 | 48b | 退格上滑后左移：清空整个输入框 | emu-test.sh | ✅ | emu-test 通过（1 项） |
 | 48c | 退格上滑未过阈值抬手 = 反悔，不删 | emu-test.sh | ✅ | emu-test 通过（1 项） |
@@ -262,9 +264,9 @@
 | 66 | 数字键盘符号：添加（重复拒绝、排到末尾）；恢复默认弹框确认 | numpad-side.sh | ⬜ | 未覆盖：设置页 e2e 未移植 |
 | 67 | 键盘左列：惯性滑到底露出「自定义」，点开直达设置页 | numpad-side.sh | ⬜ | 未覆盖：设置页 e2e 未移植 |
 | 68 | 退格下滑恢复：两次按压删的两个字一次恢复，恢复后不能再恢复 | backspace-undo.sh | ✅ | emu-test 通过（4 项） |
-| 68a | 清空后下滑恢复，光标回到原位 | backspace-undo.sh | ❌ | 单段斜滑近似「上滑 + 左移」后清空成功，但下滑恢复读到空：清空走的删除路径可能没进 DeleteUndo 记录（service/DeleteUndo、ImeController.recordBackwardDelete）（PASS 2 / FAIL 2） |
+| 68a | 清空后下滑恢复，光标回到原位 | backspace-undo.sh | ✅ | 修复后通过（4 项）。根因：清空 / 删光标前 / 扩选删的恢复点取「删完立刻读的光标」，那是删前的位置，删除自己的光标回报一到记录就被作废；改按删前选区推算（service/EditorText anchorAfterDelete） |
 | 68b | 删后打字再下滑：不恢复 | backspace-undo.sh | ✅ | emu-test 通过（3 项） |
-| 68c | 下滑未过阈值 = 反悔；扩选删、删光标前也能恢复 | backspace-undo.sh | ❌ | 左滑扩选删之后下滑不恢复（读到 '1234'），连带后两项失败：扩选删（deleteSelection）没记 DeleteUndo，或恢复后光标位置不对（PASS 4 / FAIL 3） |
+| 68c | 下滑未过阈值 = 反悔；扩选删、删光标前也能恢复 | backspace-undo.sh | ✅ | 修复后通过（7 项）。同 [68a] |
 | 68d | 符号页（面板）退格同样支持下滑恢复 | backspace-undo.sh | ✅ | emu-test 通过（3 项） |
 | 69 | 键盘选择：工具栏出厂常驻「键盘」排第一，打开后列出方案、清风英文、英文直输、键盘管理，五笔高亮 | keyboard-select.sh | ⬜ | 未覆盖：键盘选择面板格子 / 高亮读不到（无节点），坐标未标定 |
 | 70 | 键盘选择：点「全键盘拼音」切到拼音并回到键盘，再点「五笔键盘」切回 | keyboard-select.sh | ⬜ | 未覆盖：同 [69] |

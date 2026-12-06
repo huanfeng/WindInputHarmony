@@ -1,6 +1,6 @@
 // 无安卓对应单测：按 core/RecentStore.kt 的行为（容量 40、去重置首、\u0001 分隔、无痕暂停）。
 import { describe, expect, it } from 'vitest';
-import { RecentPrefs, RecentStore } from '../../../entry/src/main/ets/core/RecentStore';
+import { RecentPrefs, RecentStore, decodePrefsText, encodePrefsText } from '../../../entry/src/main/ets/core/RecentStore';
 
 class MemPrefs implements RecentPrefs {
   map: Map<string, string> = new Map();
@@ -73,5 +73,24 @@ describe('RecentStore', () => {
     const s = new RecentStore(new MemPrefs());
     s.record('……');
     expect(s.list()).toEqual(['……']);
+  });
+});
+
+// 鸿蒙 preferences 存不住控制字符（重启后读回为空），落盘前转义
+describe('encodePrefsText / decodePrefsText', () => {
+  it('分隔符转成可见文本，往返不变', () => {
+    const raw = ['，', '。', '😀'].join(RecentStore.SEPARATOR);
+    const stored = encodePrefsText(raw);
+    expect(stored).not.toContain(RecentStore.SEPARATOR);
+    expect(decodePrefsText(stored)).toBe(raw);
+  });
+
+  it('旧格式（未转义的原文）按原文读', () => {
+    expect(decodePrefsText('。')).toBe('。');
+    expect(decodePrefsText('"坏')).toBe('"坏');
+  });
+
+  it('原文本身带引号也能往返', () => {
+    expect(decodePrefsText(encodePrefsText('"'))).toBe('"');
   });
 });

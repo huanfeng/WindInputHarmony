@@ -7,8 +7,10 @@ section "[44] 物理键盘：按键进引擎、快捷键放行、只露条区"
 reset_pad
 key_event $PHY_A; key_event $PHY_A; key_event $PHY_SPACE
 check "物理键 aa + 空格" "式" "$(wait_pad_match '^式$')"
-key_event $PHY_SHIFT_L $PHY_B
-check "Shift+字母：中文方案下直接上屏大写" "式B" "$(wait_pad_match '^式B$')"
+# Shift+字母在中文方案下进临时英文（安卓 v0.5.3 起 input.temp_english.shift_behavior 默认 temp_english，
+# 物理键与软键同一条路），空格上屏；安卓脚本这条断言写于此前（直出大写），已过时
+key_event $PHY_SHIFT_L $PHY_B; key_event $PHY_SPACE
+check "Shift+字母：中文方案下进临时英文，空格上屏大写" "式B" "$(wait_pad_match '^式B$')"
 reset_pad
 
 section "[94] 组码中上滑 / 123 层打 -：首选上屏再接 -，不进编码、不翻页"

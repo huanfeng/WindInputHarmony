@@ -2,7 +2,7 @@
 // TextUtils.getCapsMode），没有独立单测；这里按安卓实现的语义逐条补。
 import { describe, expect, it } from 'vitest';
 import {
-  CapsMode, CaretMove, capsAtCursor, caretTarget, isCompositionPlaceholder, sentenceStartAt,
+  anchorAfterDelete, CapsMode, CaretMove, capsAtCursor, caretTarget, isCompositionPlaceholder, sentenceStartAt,
   utf16LengthOfLastCodePoints,
 } from '../../../entry/src/main/ets/service/EditorText';
 
@@ -104,5 +104,24 @@ describe('capsAtCursor', () => {
 
   it('全大写恒为真', () => {
     expect(capsAtCursor(CapsMode.CHARACTERS, 'abc')).toBe(true);
+  });
+});
+
+describe('anchorAfterDelete', () => {
+  it('删光标前：恢复点 = 删前光标往前退删掉的长度（123|45 删光标前 → 0）', () => {
+    expect(anchorAfterDelete(3, 3)).toBe(0);
+  });
+
+  it('扩选删：恢复点 = 选区起点（不再退）', () => {
+    expect(anchorAfterDelete(3, 0)).toBe(3);
+  });
+
+  it('先删选区再删光标前：按选区起点往前退', () => {
+    // 12[34]5：删选区后光标在 2，再删光标前「12」→ 0
+    expect(anchorAfterDelete(2, 2)).toBe(0);
+  });
+
+  it('光标前文读多了也不会出负数', () => {
+    expect(anchorAfterDelete(1, 5)).toBe(0);
   });
 });

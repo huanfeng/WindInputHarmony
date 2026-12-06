@@ -48,3 +48,26 @@ export class RecentStore {
     this.prefs.putString(RecentStore.KEY, items.join(RecentStore.SEPARATOR));
   }
 }
+
+/**
+ * 写进鸿蒙 preferences 前的转义：条目分隔符 U+0001 这类控制字符原样存进去，进程内读得回，
+ * 落盘后重启再读却是空（实测：两个符号以上的列表重启后丢光，只有一个、不含分隔符的留得住）。
+ * 存 JSON 字符串字面量，控制字符变成 \u0001 文本；读回时解析失败（旧格式）按原文用。
+ */
+export function encodePrefsText(value: string): string {
+  return JSON.stringify(value);
+}
+
+export function decodePrefsText(stored: string): string {
+  if (stored.length >= 2 && stored.charAt(0) === '"') {
+    try {
+      const v: Object = JSON.parse(stored) as Object;
+      if (typeof v === 'string') {
+        return v as string;
+      }
+    } catch (e) {
+      // 不是 JSON：按原文
+    }
+  }
+  return stored;
+}
