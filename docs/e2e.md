@@ -103,3 +103,5 @@ ArkUI 节点**——键、左列符号、候选、面板格子标签都是 `Text
 16. **hdc shell 的命令串里不能有换行**（Windows cmd 只执行第一行），设备上的 sh 又会把参数里的 `|` 当管道：给 `inputText` 的命令串用 `~` 代 `,`。
 17. **宿主页聚焦键盘遮挡区里的框会把整页往上顶**，之后所有按钮坐标都变：cmd 框放在 clear 之上、键盘顶之上。
 18. **系统面板里的候选 / 键节点读不到「当前」态**：靠 `backgroundColor` 区分。
+19. **hilog 单行约 4KB，`read_file` 读回大文件会截断成空**：判文件在不在用 `file_exists`（InputDev `fstat`，只回状态）；`read_file` 只用来读小配置。
+20. **InputDev 的框记日志时把输入法预览文本（内联编码）拼回正文**：ArkUI `onChange` 把预览单独作第二个参数给，安卓的组合文本则在 EditText 内容里，断言按安卓口径。

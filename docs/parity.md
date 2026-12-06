@@ -252,7 +252,7 @@
 | 53b | 文件关联的 intent-filter 匹配：.wpkg / zip 的 VIEW 与 SEND 都能解析到导入 Activity | schema-import.sh | ⬜ | 平台差异：鸿蒙没有方案包的文件关联入口——module.json5 的 skills 只声明桌面入口与 com.windinput.ime scheme（授权回跳），没有 .wpkg / zip 的 viewData；导入只走设置页的文件选择器，由 [54]–[57] 覆盖 |
 | 54 | 导入方案：98 五笔（文件关联入口）预览 → 导入 → 可启用 → 删除 | schema-import.sh | ✅ | emu-test 通过。包放到 /storage/media/100/local/files/Docs/Download（scp + hdc file send），设置 → 方案 → 高级 → 导入方案 → 系统文件选择器「浏览 → 我的手机 → Download」点文件名即选中。98 五笔导入在模拟器上要约 130 秒（界面只显示「正在导入…」） |
 | 55 | 导入方案：覆盖自带方案要二次确认、列表与显示名随之更新，「恢复自带版本」回到自带名 | schema-import.sh | ✅ | emu-test 通过。用例里「二次确认前未落盘」改成取消后回宿主页读文件（设置页里读不了沙箱），再重走一遍到确认覆盖 |
-| 56 | 导入方案：覆盖被自带混输引用的自带方案（pinyin）并遮住自带词库，可恢复 | schema-import.sh | ❌ | 失败：删除引用 pinyin 的用户混输后，用户层 pinyin.schema.toml（用户刻意做的覆盖）也被连带删掉（遮住自带词库的副本仍在，其余步骤都过）——安卓此处刻意保留。疑似 SchemeImportUi 的删除流程 / 核心 schemeDelete 的共享保护（未修，按要求只记录） |
+| 56 | 导入方案：覆盖被自带混输引用的自带方案（pinyin）并遮住自带词库，可恢复 | schema-import.sh | ✅ | 先前的 FAIL 是测试工具误判：read_file 经 hilog 读回，单行约 4KB，6.7KB 的 pinyin.schema.toml 被截断成空、当成「已删」；判存在改用 fstat（只回状态）。核心行为本就正确（rust tests/scheme_import.rs deleting_user_mix_keeps_user_override_of_member） |
 | 57 | 导入方案：非方案包 zip 如实报失败 | schema-import.sh | ✅ | emu-test 通过（2 项） |
 | 58 | 方案设置页：方案列表每行有齿轮，分组按方案类型列出，返回回到列表 | schema-settings.sh | ✅ | emu-test 通过（10 项） |
 | 59 | 方案设置页：五笔改成英文标点，切走再切回后逗号出半角；选回「跟随全局」后恢复 | schema-settings.sh | ✅ | emu-test 通过（5 项）。覆盖文件 user/schema_overrides/wubi86.toml 经 RPC 读；设置页里读不了沙箱，每次读都回宿主页（back_to_pad） |

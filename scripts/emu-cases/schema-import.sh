@@ -7,7 +7,7 @@
 # 导入流程本身（预览 / 确认 / 结果 / 删除 / 恢复）是设置 App 里的对话框，按文字点。
 
 SI_USER_SCHEMAS="user/schemas"
-si_user_file_exists() { [[ -n "$(read_file "$SI_USER_SCHEMAS/$1")" ]] && echo yes || echo no; }
+si_user_file_exists() { file_exists "$SI_USER_SCHEMAS/$1"; }
 si_has_text() { ui_has text "$1"; }
 si_open_import() {   # 设置 → 方案 → 高级 → 导入方案，选中 Download 里的 $1，等预览出来
     settings_start schema

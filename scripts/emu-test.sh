@@ -333,7 +333,18 @@ kb_cmd() { run_cmd "$1"; kb_reshow; }   # 写 keyboard.toml 的命令：键盘�
 # 让输入法重读 keyboard.toml：run_cmd 的回车提交已经把键盘收了（再按 Back 会退出宿主页），点测试框重新弹出即可
 kb_reshow() { tap_field "$PAD"; dsleep 1.5; flush; }
 # 读输入法沙箱里的文件：行 `InputDev fread={"text":"…","stat":{…}}` → 文本
-read_file() {   # 根/路径
+file_exists() {   # 根/路径 → yes / no（只看状态，大文件也准；read_file 受 hilog 单行约 4KB 限制）
+    run_cmd "fstat:$1" >/dev/null
+    hd "hilog -x -T WindDev" | grep 'InputDev fstat=' | tail -1 | sed -E 's/.*InputDev fstat=//' | python3 -I -c '
+import sys, json
+try:
+    sys.stdout.write("yes" if json.loads(sys.stdin.read().strip())["exists"] else "no")
+except Exception:
+    sys.stdout.write("no")
+'
+}
+
+read_file() {   # 根/路径（hilog 单行约 4KB：大文件读回会截断成空，判存在用 file_exists）
     run_cmd "fread:$1" >/dev/null
     hd "hilog -x -T WindDev" | grep 'InputDev fread=' | tail -1 | sed -E 's/.*InputDev fread=//' | python3 -I -c '
 import sys, json

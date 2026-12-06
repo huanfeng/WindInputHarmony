@@ -104,7 +104,8 @@ function withPreview(v: string, pv?: PreviewText): string {
 //   cfglist:<点分键>=<a~b~c>     字符串列表配置
 //   f64:<根>/<路径>=<base64>     写文件（file.write）；f64 空载荷 = 写空文件
 //   fdel:<根>/<路径>             删文件
-//   fread:<根>/<路径>            读文件，hilog「InputDev fread=<JSON>」
+//   fread:<根>/<路径>            读文件，hilog「InputDev fread=<JSON>」（hilog 一行约 4KB，大文件会截断，判存在用 fstat）
+//   fstat:<根>/<路径>            文件状态，hilog「InputDev fstat=<JSON stat>」（只有存在与否 / 大小，不受文件大小影响）
 //   rot:land / rot:port          宿主窗口的方向（横屏 / 竖屏；hdc 没有旋转命令，靠宿主页自己申请）
 //   schema:<id>                  切方案
 //   rpc:<方法>:<base64(JSON 参数)>  通用 RPC，结果打「InputDev rpc=<JSON>」
@@ -267,6 +268,14 @@ async function runOne(cmd: string): Promise<void> {
     a.path = rp[1];
     const r: string = await rpc.call('file.read', JSON.stringify(a));
     hilog.info(0x0057, 'WindDev', 'InputDev fread=%{public}s', r);
+  } else if (op === 'fstat') {
+    const rp: string[] = splitRoot(rest);
+    const a = new FileReadArgs();
+    a.root = rp[0];
+    a.path = rp[1];
+    const r: string = await rpc.call('file.read', JSON.stringify(a));
+    const st: Object = (JSON.parse(r) as Record<string, Object>)['stat'];
+    hilog.info(0x0057, 'WindDev', 'InputDev fstat=%{public}s', JSON.stringify(st));
   } else if (op === 'rot') {
     const ctx = hostCtx;
     if (ctx !== null) {
