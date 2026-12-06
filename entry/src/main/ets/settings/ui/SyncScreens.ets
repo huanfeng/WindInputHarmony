@@ -11,6 +11,7 @@
 // - 安卓页面开着就一直轮询；这里应用退到后台（去浏览器授权）时暂停，回到前台立即读一次。
 import { ApplicationStateChangeCallback, common, Want } from '@kit.AbilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
+import { CLIP_SENSITIVE_TAG } from '../../core/ClipboardStore';
 import { RpcSyncClient } from '../../ipc/RpcBackends';
 import { FileEntry, ROOT_USER } from '../../ipc/RpcMethods';
 import { PAGE_SYNC } from '../SettingsScreens';
@@ -98,6 +99,8 @@ class SyncPlatformImpl implements SyncPlatform {
         // 同步密钥、配置文本：只留在本机，不进跨设备剪贴板（安卓标 IS_SENSITIVE，系统预览不显示内容）
         const prop = data.getProperty();
         prop.shareOption = pasteboard.ShareOption.LOCALDEVICE;
+        // 清风自己的剪贴板历史据此跳过（鸿蒙无通用敏感标记，见 ClipboardStore.CLIP_SENSITIVE_TAG）
+        prop.tag = CLIP_SENSITIVE_TAG;
         data.setProperty(prop);
       }
       pasteboard.getSystemPasteboard().setDataSync(data);

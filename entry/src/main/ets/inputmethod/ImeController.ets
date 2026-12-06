@@ -37,7 +37,7 @@ import { SchemaEntry } from '../core/SchemaEntry';
 import { HiddenSchemas } from '../core/HiddenSchemas';
 import { KeyDropReason, KeyDropStats } from '../core/KeyDropStats';
 import { suspendsLearning } from '../core/LearningPolicy';
-import { ClipboardStore } from '../core/ClipboardStore';
+import { ClipboardStore, isSensitiveClipTag } from '../core/ClipboardStore';
 import { RecentStore } from '../core/RecentStore';
 import { AssocHold, AssocHoldReason } from '../service/AssocHold';
 import { DeleteUndo } from '../service/DeleteUndo';
@@ -2678,7 +2678,7 @@ export class ImeController implements ImeHub {
     try {
       const data = pasteboard.getSystemPasteboard().getDataSync();
       const text = data.getPrimaryText();
-      store.offerClip(text === undefined ? null : text, false);
+      store.offerClip(text === undefined ? null : text, isSensitiveClipTag(data.getProperty().tag));
     } catch (e) {
       const err = e as BusinessError;
       hilog.warn(DOMAIN, TAG, '读剪贴板失败：%{public}d %{public}s', err.code, err.message);

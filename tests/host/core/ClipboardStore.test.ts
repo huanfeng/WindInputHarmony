@@ -1,7 +1,9 @@
 // 无安卓对应单测：按 core/ClipboardStore.kt 的行为逐条写（排序、入库规则、50 条上限、置顶不受限、
 // clipboard.json 先 .tmp 再改名、读盘前不写盘）。文件访问用内存实现注入。
 import { describe, expect, it } from 'vitest';
-import { ClipboardEntry, ClipboardFs, ClipboardStore } from '../../../entry/src/main/ets/core/ClipboardStore';
+import {
+  CLIP_SENSITIVE_TAG, ClipboardEntry, ClipboardFs, ClipboardStore, isSensitiveClipTag,
+} from '../../../entry/src/main/ets/core/ClipboardStore';
 
 class MemFs implements ClipboardFs {
   files: Map<string, string> = new Map();
@@ -280,5 +282,15 @@ describe('ClipboardStore 持久化', () => {
     expect((JSON.parse(fs.files.get(PATH) as string) as Object[]).length).toBe(1);
     queued[1]();
     expect((JSON.parse(fs.files.get(PATH) as string) as Object[]).length).toBe(2);
+  });
+});
+
+describe('敏感标记（鸿蒙剪贴板 tag 约定）', () => {
+  it('只认本包约定的 tag', () => {
+    expect(isSensitiveClipTag(CLIP_SENSITIVE_TAG)).toBe(true);
+    expect(isSensitiveClipTag('')).toBe(false);
+    expect(isSensitiveClipTag(undefined)).toBe(false);
+    expect(isSensitiveClipTag(null)).toBe(false);
+    expect(isSensitiveClipTag('other')).toBe(false);
   });
 });

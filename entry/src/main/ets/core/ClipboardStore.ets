@@ -37,6 +37,18 @@ export interface ClipboardFs {
 /** Kotlin String.isBlank：全是空白字符（含全角空格、NBSP；不含 U+FEFF，与 JS 的 \s 不同） */
 const BLANK: RegExp = /^[\t\n\x0B\f\r \x1C-\x1F\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000]*$/;
 
+/**
+ * 本包自己复制敏感内容（同步密钥、配置文本）时打在 PasteDataProperty.tag 上的标记。
+ * 安卓用系统的 IS_SENSITIVE；鸿蒙剪贴板没有通用的敏感标记，只能认自家约定的 tag
+ * （别的应用复制的密码无从识别，见 parity 平台差异）。
+ */
+export const CLIP_SENSITIVE_TAG = 'com.windinput.ime.sensitive';
+
+/** 剪贴板数据的 tag 是否为本包的敏感标记 */
+export function isSensitiveClipTag(tag: string | undefined | null): boolean {
+  return tag === CLIP_SENSITIVE_TAG;
+}
+
 export class ClipboardStore {
   static readonly FILE_NAME: string = 'clipboard.json';
   /** 未置顶条数上限；置顶项不受限 */

@@ -91,6 +91,7 @@
 | OAuth 回跳（Custom Tabs + 自定义 scheme） | `skills.uris` 接回跳；验证码登录方式兜底 | 待定 |
 | 文件关联打开 .wpkg | `module.json5` skills 声明 uri/type | 待定 |
 | 密码框直输（不进引擎、不学习） | ArkUI 密码框由系统安全键盘接管，第三方输入法收不到 inputStart（实测）；直输分支保留给拿得到的密码类 pattern | 🔀 |
+| 剪贴板历史跳过敏感内容（安卓 IS_SENSITIVE） | 鸿蒙剪贴板无通用敏感标记；本包复制同步密钥 / 配置文本时在 PasteDataProperty.tag 打 CLIP_SENSITIVE_TAG 并设 LOCALDEVICE，输入法据此跳过；其它应用复制的密码无从识别 | 🔀 |
 | 编辑面板撤销 / 重做（发 Ctrl+Z / Ctrl+Shift+Z） | InputClient 不能发按键，ExtendAction 无 UNDO/REDO（实测硬发 1、2 无效）；按钮只弹「此输入框不支持撤销」 | 🔀 |
 
 
