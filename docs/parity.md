@@ -229,7 +229,7 @@
 | 37 | 逗号、句号各占一键；五笔 emoj 出表情 | emu-test.sh | ✅ | emu-test 通过（2 项） |
 | 38 | 设置页层级：首页 → 方案 → 五笔 → 上屏 → 返回；词库 → 我的词条、词库统计；联想学习数据 | emu-test.sh | ✅ | emu-test 通过（10 项）。设置页是 ArkUI 原生控件，settings_start 直达 + 按文字 / id 点；联想输入在输入页下方，要翻屏找 |
 | 39 | 长按中英键竖排菜单：上滑选全拼打 ni，再选回五笔；不滑就松手什么都不做 | emu-test.sh | ✅ | emu-test 通过（7 项）。先长按中英键读键盘打的 WindMenu 日志（标签@行中线 y），再 drag 滑到该项；九宫格开关经 kbs:ui.android.t9:disabled_schemas 写 |
-| 40 | 开着「编码也显示在输入框里」：上屏后输入框不留占位符 | emu-test.sh | ❌ | 失败：开着 ui.android.inline_preedit 后输入框里读不到编码（''），空格上屏后得到 'aaaaaa式'，退格后残留 'aa'——预览文本没被替换而是不断追加。疑似 inputmethod/EditorBridge.setPreview：setPreviewTextSync 的第二个参数传了 {start: 编码长度, end: 编码长度}（把预览内光标当成了宿主文本里要替换的区间），每次都在宿主文本里另插一份；ImeController.applyEdits 的 OP_COMMIT 里 finishPreview + deleteBefore(0) 也不会清掉这些残留（未修，按要求只记录） |
+| 40 | 开着「编码也显示在输入框里」：上屏后输入框不留占位符 | emu-test.sh | ✅ | setPreviewTextSync 的 range 是「替换哪段」：传 {-1,-1} 整体替换预览区；上屏前先清空预览再 finishPreview（否则预览里的编码被固定进框）。宿主 InputDev 按安卓口径把 onChange 的预览文本拼回去记日志 |
 | 41 | 首次使用：第一次弹键盘先出方案卡片，选完不再出 | emu-test.sh | ⬜ | 未覆盖：需要清「已弹过」偏好，输入法沙箱读写不了 |
 | 42 | 无障碍：键与候选是读屏看得见、可按的虚拟节点 | emu-test.sh | ⬜ | 未覆盖：鸿蒙键盘 / 候选是 Canvas 自绘，dumpLayout 里只有容器、看不到键与候选节点：安卓的虚拟节点（AccessibilityDelegate）尚未移植 |
 | 43 | 单手模式：快捷面板开、收窄后照常打字、换边、退出 | emu-test.sh | ✅ | emu-test 通过（4 项）。快捷面板「单手」后面板与键盘收窄、让出左侧「换边 / 退出单手」条（Text 节点），键位靠节点宽度 / 左边距判断；单手开着时面板返回钮右移，按条宽换算 |

@@ -1161,7 +1161,7 @@ export class ImeController implements ImeHub {
 
   private clearInlineComposition(): void {
     if (this.hasInlineComposition) {
-      this.editor.setPreview('', 0);
+      this.editor.setPreview('');
       this.editor.finishPreview();
     }
     this.hasInlineComposition = false;
@@ -1454,7 +1454,7 @@ export class ImeController implements ImeHub {
     // 内联编码（ui.android.inline_preedit）：编码同时写进宿主预览区
     if (this.inlinePreedit && !this.directInput) {
       if (composing && preedit.length > 0 && !isCompositionPlaceholder(preedit)) {
-        this.hasInlineComposition = this.editor.setPreview(preedit, preedit.length);
+        this.hasInlineComposition = this.editor.setPreview(preedit);
       } else {
         this.clearInlineComposition();
       }
@@ -1490,12 +1490,8 @@ export class ImeController implements ImeHub {
     for (const op of ops) {
       switch (op.kind) {
         case OP_COMMIT:
-          // 有内联预览时先收掉，再上屏
-          if (this.hasInlineComposition) {
-            this.editor.finishPreview();
-            this.editor.deleteBefore(0);
-            this.hasInlineComposition = false;
-          }
+          // 有内联预览时先清空再收掉（finishPreview 会把预览里的字固定进输入框），再上屏
+          this.clearInlineComposition();
           this.editor.commitText(op.text);
           this.wroteText = true;
           this.deleteUndo.invalidate();
@@ -1504,7 +1500,7 @@ export class ImeController implements ImeHub {
           if (op.text.length === 0 || isCompositionPlaceholder(op.text)) {
             this.clearInlineComposition();
           } else if (this.inlinePreedit) {
-            this.hasInlineComposition = this.editor.setPreview(op.text, Math.max(op.count, 1));
+            this.hasInlineComposition = this.editor.setPreview(op.text);
           }
           break;
         case OP_DELETE_BACKWARD:

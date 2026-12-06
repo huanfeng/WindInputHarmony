@@ -79,6 +79,17 @@ async function selectSchema(id: string): Promise<void> {
 }
 
 
+/**
+ * 框里看得见的文字：正式文本 + 输入法的预览文本（内联编码）。ArkUI 的 onChange 把预览单独作第二个参数给，
+ * 安卓的组合文本则就在 EditText 内容里；记日志按安卓口径拼回去
+ */
+function withPreview(v: string, pv?: PreviewText): string {
+  if (pv === undefined || pv.value.length === 0 || pv.offset < 0) {
+    return v;
+  }
+  return v.slice(0, pv.offset) + pv.value + v.slice(pv.offset);
+}
+
 // ── 通用测试命令通道（emu-test 用）──────────────────────────────────────────────
 // 输入法沙箱与 Entry 沙箱 hdc shell 都进不去、公共事件对 shell 发的收不到，所以命令经 `uitest uiInput inputText` 灌进 cmd 框
 // （框类型是新密码 NEW_PASSWORD：输入法对它直出字符，不走五笔——普通框 / 关掉软键盘的框都会被转成汉字，实测）、回车执行。命令之间用「,」隔开，
@@ -327,9 +338,9 @@ struct InputDev {
       TextInput({ placeholder: 'single', text: this.single, controller: this.singleCtl })
         .id('single')
         .enterKeyType(EnterKeyType.Search)
-        .onChange((v: string) => {
+        .onChange((v: string, pv?: PreviewText) => {
           this.single = v;
-          log('single', v);
+          log('single', withPreview(v, pv));
         })
         .onTextSelectionChange((s: number, e: number) => {
           hilog.info(0x0057, 'WindDev', 'InputDev sel=%{public}d,%{public}d', s, e);
@@ -337,9 +348,9 @@ struct InputDev {
       TextArea({ placeholder: 'multi', text: this.multi, controller: this.multiCtl })
         .id('multi')
         .height(70)
-        .onChange((v: string) => {
+        .onChange((v: string, pv?: PreviewText) => {
           this.multi = v;
-          log('multi', v);
+          log('multi', withPreview(v, pv));
         })
         .onTextSelectionChange((s: number, e: number) => {
           hilog.info(0x0057, 'WindDev', 'InputDev msel=%{public}d,%{public}d', s, e);

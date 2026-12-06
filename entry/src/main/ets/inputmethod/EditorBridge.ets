@@ -250,13 +250,17 @@ export class EditorBridge {
   }
 
   /** 宿主内联组合（安卓 setComposingText）；不支持预览文本的输入框抛错，返回 false */
-  setPreview(text: string, caret: number): boolean {
+  /**
+   * 整体替换预览区（安卓 setComposingText）。range 是「替换哪一段」不是光标：{-1, -1} = 换掉整个预览区；
+   * 传成 {n, n} 会在 n 处插入，编码越叠越长（e2e [40]）。鸿蒙不能把光标放进预览区中间，光标在预览末尾。
+   */
+  setPreview(text: string): boolean {
     if (this.client === null) {
       return false;
     }
     try {
       this.markEdit();
-      this.client.setPreviewTextSync(text, { start: caret, end: caret } as inputMethodEngine.Range);
+      this.client.setPreviewTextSync(text, { start: -1, end: -1 } as inputMethodEngine.Range);
       return true;
     } catch (e) {
       return false;
