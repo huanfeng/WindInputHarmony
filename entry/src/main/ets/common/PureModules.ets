@@ -8,6 +8,7 @@
 
 import './Toml';
 import '../core/DeferredSession';
+import '../inputmethod/ViewContracts';
 import '../keyboard/TapHit';
 import './pure/Keyboard';
 import './pure/Layout';
