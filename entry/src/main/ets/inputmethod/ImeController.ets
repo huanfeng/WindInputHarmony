@@ -90,6 +90,7 @@ import {
 } from './PlatformIo';
 import { BackspaceGestureListener } from '../keyboard/BackspaceGestureMachine';
 import { RpcServer } from '../ipc/RpcServer';
+import { flattenConfig } from '../settings/ConfigSnapshot';
 import { DesktopCandidateWindow } from '../desktop/DesktopCandidateWindow';
 import {
   DESKTOP_DEVICE_TYPE, DesktopFrame, DesktopLook, PAGE_NEXT_TAG, PAGE_PREV_TAG, PageCandidates,
@@ -287,6 +288,8 @@ export class ImeController implements ImeHub {
   private desktopTyping: boolean = false;
   /** 候选窗当前页首的绝对下标（鼠标点选：页内序号 + 它） */
   private desktopPageOffset: number = 0;
+  /** 候选窗外观读的引擎配置（电脑版同名键）：开始实体键盘打字时从核心取一次，设置页改了下次打字生效 */
+  private desktopCfg: Map<string, Object> = new Map<string, Object>();
   private kbController: inputMethodEngine.KeyboardController | null = null;
   readonly editor: EditorBridge = new EditorBridge();
   private session: DeferredSession;
@@ -2866,6 +2869,7 @@ export class ImeController implements ImeHub {
     }
     // 先置位：切状态时系统会报 keyboardHide，那时不能清组字
     this.desktopTyping = true;
+    this.refreshDesktopConfig();
     if (!w.activate()) {
       this.desktopTyping = false;
     }
@@ -2884,19 +2888,43 @@ export class ImeController implements ImeHub {
     this.checkPanelSize();
   }
 
-  /** 候选窗外观：电脑版同名配置 */
+  private refreshDesktopConfig(): void {
+    const snap = this.session.configSnapshot();
+    if (snap === null) {
+      return;
+    }
+    try {
+      this.desktopCfg = flattenConfig(parseToml(snap));
+    } catch (e) {
+      hilog.warn(DOMAIN, TAG, '读引擎配置失败：%{public}s', (e as Error).message);
+    }
+  }
+
+  private deskStr(key: string, def: string): string {
+    const v = this.desktopCfg.get(key);
+    return typeof v === 'string' ? v as string : def;
+  }
+
+  private deskNum(key: string, def: number): number {
+    const v = this.desktopCfg.get(key);
+    return typeof v === 'number' ? v as number : def;
+  }
+
+  /** 候选窗外观：电脑版同名配置（引擎配置，不是键盘的 keyboard.toml） */
   private desktopLook(): DesktopLook {
     const look = new DesktopLook();
-    look.vertical = this.cfgString('ui.candidate.layout', 'horizontal') === 'vertical';
-    look.dark = this.systemNight();
+    look.vertical = this.deskStr('ui.candidate.layout', 'horizontal') === 'vertical';
+    // 电脑版 ui.theme.style：浅色 / 深色 / 跟随系统
+    const style = this.deskStr('ui.theme.style', 'system');
+    look.dark = style === 'dark' || (style !== 'light' && this.systemNight());
     try {
       look.scale = display.getDefaultDisplaySync().densityPixels;
     } catch (e) {
       look.scale = this.density;
     }
-    look.fontSize = this.cfgInt('ui.candidate.font_size', 0);
-    look.fontFamily = this.cfgString('ui.font.family', '');
-    look.fontWeight = this.cfgInt('ui.font.weight', 0);
+    look.fontSize = this.deskNum('ui.candidate.font_size', 0);
+    look.fontFamily = this.deskStr('ui.font.family', '');
+    look.fontWeight = this.deskNum('ui.font.weight', 0);
     return look;
   }
 
@@ -2921,7 +2949,7 @@ export class ImeController implements ImeHub {
     this.desktopPageOffset = pc === null ? 0 : pc.offset;
     const items = pc === null ? [] : pc.items;
     const comments = pc === null ? [] : pc.comments;
-    w.update(f, new PageCandidates(items, comments), this.desktopLook(), this.cfgString('ui.theme.name', 'default'));
+    w.update(f, new PageCandidates(items, comments), this.desktopLook(), this.deskStr('ui.theme.name', 'default'));
   }
 
   /** 鼠标点候选窗（位图 px）：候选上屏，箭头翻页 */

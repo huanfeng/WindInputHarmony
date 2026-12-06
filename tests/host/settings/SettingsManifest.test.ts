@@ -158,6 +158,18 @@ enabled_when = "input.no_such"
     expect(gate!.hardware, '开关自己不能是实体键盘项').toBe(false);
   });
 
+  // 电脑候选窗的项：只在电脑形态显示、是引擎项（与电脑版共用键），自成一组
+  it('desktopItemsAreEngineKeysInTheirOwnSection', () => {
+    const d = bundled().items.filter((it) => it.desktop);
+    expect(d.map((it) => it.key)).toEqual(expect.arrayContaining([
+      'ui.theme.name', 'ui.theme.style', 'ui.candidate.layout', 'ui.candidate.per_page', 'ui.candidate.font_size',
+    ]));
+    for (const it of d) {
+      expect(it.source, it.key).toBe(SettingSource.ENGINE);
+      expect(it.section, it.key).toBe('电脑候选窗');
+    }
+  });
+
   // 分二级页的页：每组都有专属图标，且至少一项（空组会是一个点进去什么都没有的入口）
   it('subpageSectionsHaveIconsAndItems', () => {
     const m = bundled();

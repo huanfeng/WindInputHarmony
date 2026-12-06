@@ -12,7 +12,7 @@
 import { bundleManager, common, Want } from '@kit.AbilityKit';
 import { inputMethod } from '@kit.IMEKit';
 import { http } from '@kit.NetworkKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { util } from '@kit.ArkTS';
 import { tomlToJson } from 'libwind_harmony.so';
@@ -26,6 +26,7 @@ import { ImeSetup, imeSetupOf } from '../SettingsActivity';
 import { SettingItem, SettingSource, SettingsManifestData, parseManifest } from '../SettingsManifest';
 import { HomeSummaryState } from '../SettingsScreens';
 import { SettingsValues } from '../SettingsValues';
+import { DESKTOP_DEVICE_TYPE } from '../../desktop/DesktopCandidateLogic';
 import {
   UPDATE_AUTO_KEY, UPDATE_LAST_CHECK_KEY, includeBeta, updateDue,
 } from '../UpdateAuto';
@@ -134,6 +135,8 @@ export class SettingsSession implements ItemWriter {
     this.userConfig = new UserConfig(this.kbFile, parseToml, (m: string): void => slog(m));
     this.backend = new RpcConfigBackend(this.rpc, parseToml);
     this.values = new SettingsValues(this.userConfig, this.backend, (m: string): void => slog(m));
+    // 电脑形态才列电脑候选窗的外观项（清单 desktop）
+    this.values.desktopForm = (deviceInfo.deviceType ?? '') === DESKTOP_DEVICE_TYPE;
     const onError = (msg: string): void => {
       slog('提交失败：' + msg);
       if (!this.quiet) {

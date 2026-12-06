@@ -63,6 +63,9 @@ export class SettingsValues implements ItemValues {
   /** 核心注册表：键 → 类型 */
   private types: Map<string, string> = new Map<string, string>();
 
+  /** 电脑形态（deviceType 2in1）：desktop 项只在这时显示 */
+  desktopForm: boolean = false;
+
   constructor(userConfig: UserConfig, core: ConfigBackend | null, warn: WarnFn | null = null) {
     this.userConfig = userConfig;
     this.core = core;
@@ -156,6 +159,9 @@ export class SettingsValues implements ItemValues {
 
   private visibleAt(item: SettingItem, all: SettingItem[], depth: number): boolean {
     if (item.hardware && !isBoolTrue(this.userConfig.readAll().get(HARDWARE_GATE))) {
+      return false;
+    }
+    if (item.desktop && !this.desktopForm) {
       return false;
     }
     const dep = item.enabledWhen;

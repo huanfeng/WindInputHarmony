@@ -81,6 +81,8 @@ export class SettingItem {
   grid: boolean = false;
   /** 只对实体键盘有意义（触发键、快捷键）：「显示实体键盘设置」打开才显示 */
   hardware: boolean = false;
+  /** 只在电脑形态显示（鸿蒙 PC / 二合一的电脑版候选窗外观）；手机上不显示 */
+  desktop: boolean = false;
   /** 方案表单项适用的方案类型（pinyin / shuangpin / codetable / mixed / english）；只在 scheme_form 页写 */
   schemes: string[] = [];
   /** 详细说明：行尾 ⓘ 点开才看（原理、例子、例外、默认值）；null = 不画 ⓘ */
@@ -294,6 +296,7 @@ function parseItem(t: TomlTable, pageIds: Set<string>): SettingItem {
   item.card = tomlString(t, 'card');
   item.grid = tomlBool(t, 'grid') ?? false;
   item.hardware = tomlBool(t, 'hardware') ?? false;
+  item.desktop = tomlBool(t, 'desktop') ?? false;
   item.schemes = tomlStringArray(t, 'schemes') ?? [];
   if (page === SCHEME_FORM_PAGE) {
     let ok = item.schemes.length > 0;

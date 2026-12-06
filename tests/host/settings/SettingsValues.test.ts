@@ -128,6 +128,15 @@ describe('SettingsValues', () => {
     expect(v.visible(hw, [hw])).toBe(true);
   });
 
+  it('desktopItemsShowOnlyOnDesktopForm', () => {
+    const { v } = make(new FakeCore({ 'ui.candidate.layout': '"horizontal"' }));
+    const d = engineItem('ui.candidate.layout', 'select');
+    d.desktop = true;
+    expect(v.visible(d, [d]), '手机形态不显示').toBe(false);
+    v.desktopForm = true;
+    expect(v.visible(d, [d]), '电脑形态显示').toBe(true);
+  });
+
   it('customizedAndResetCoverBothSources', () => {
     const core = new FakeCore({ 'input.n': '3', 'input.keys': '["a","b"]' });
     const { v, kb } = make(core);

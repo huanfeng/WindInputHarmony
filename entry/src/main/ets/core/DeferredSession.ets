@@ -340,6 +340,12 @@ export class DeferredSession {
     return c === null ? null : c.pageCandidates(this.candidateComments);
   }
 
+  /** 引擎生效配置（TOML 文本）；核心没好时 null */
+  configSnapshot(): string | null {
+    const c = this.idle();
+    return c === null ? null : c.configSnapshot();
+  }
+
   /** 鼠标点候选窗翻页箭头（电脑形态）：只翻页，新页经候选帧推送 */
   pageClick(down: boolean): void {
     const c = this.idle();
