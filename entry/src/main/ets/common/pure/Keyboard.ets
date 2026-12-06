@@ -1,5 +1,12 @@
 // 纯逻辑模块汇总（Keyboard 区）：每个模块一行 side-effect import，接进 hvigor 编译图做 ArkTS 检查。
 // 见 ../PureModules.ets。按字母序追加。
+import '../../bar/BarCore';
+import '../../bar/BarHaptics';
+import '../../bar/BarText';
+import '../../bar/CandidateStrip';
+import '../../bar/Fling';
+import '../../bar/PopupLogic';
+import '../../bar/SvgPathData';
 import '../../core/CoreGuard';
 import '../../core/HiddenSchemas';
 import '../../core/KeyDropStats';
