@@ -196,8 +196,8 @@ export const DEVICE_ID_MAX = 24;
 /** 组名长度上限（与核心对齐） */
 export const GROUP_NAME_MAX = 64;
 
-/** 本机所属的设备类别：核心（runner.rs 的 class_of_platform）只把 android 算作手机 */
-const MY_PLATFORM = 'android';
+/** 手机平台：与核心 runner.rs 的 class_of_platform 一致，安卓与鸿蒙同属移动端（本机即移动端） */
+const MOBILE_PLATFORMS: string[] = ['android', 'harmonyos'];
 
 export const SAME_ID_RESTORE = 'restore';
 export const SAME_ID_NEW_DEVICE = 'new_device';
@@ -2160,7 +2160,7 @@ export function canRetryTest(secretStep: number | null, failedAt: number): boole
 // ───────────────────────────── 设备与分组 ─────────────────────────────
 
 export function isSameClass(platform: string): boolean {
-  return platform === MY_PLATFORM;
+  return MOBILE_PLATFORMS.indexOf(platform) >= 0;
 }
 
 export function platformText(p: string): string {
@@ -2173,6 +2173,8 @@ export function platformText(p: string): string {
       return 'Linux';
     case 'android':
       return 'Android';
+    case 'harmonyos':
+      return 'HarmonyOS';
     case 'ios':
       return 'iOS';
     case '':

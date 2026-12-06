@@ -60,7 +60,7 @@ emu 用例 [38]、[54]–[61]、[65]–[67]、[76]–[78]、[87]–[91] 通过
 ## Stage 8: 同步与平台能力
 **Goal**: 数据同步全套（官方 / WebDAV / S3、向导、设备、冲突、OAuth 回跳），文件关联导入，备份，更新检查（按发布渠道）
 **Success Criteria**: parity.md Y1 与「平台差异决定」全部定案；SyncModel 单测移植通过
-**Status**: In Progress（同步界面、OAuth 回跳、剪贴板敏感标记、返回拦截已完成；待定：核心把鸿蒙报成 linux/桌面需主仓改动、
+**Status**: In Progress（同步界面、OAuth 回跳、剪贴板敏感标记、返回拦截已完成；核心已把鸿蒙报为 harmonyos 并归移动端；待定：
 commandAsync 绑定改动审批、发布用 AGC 数据组共享目录申请）
 
 ## Stage 9: 全量对照验收

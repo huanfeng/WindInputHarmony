@@ -1213,3 +1213,17 @@ describe('SyncModelTest', () => {
     expect(SyncModel.resourceDesc('说明', SyncModel.LARGE_LOCAL_BYTES).endsWith('，较大')).toBe(true);
   });
 });
+
+describe('手机平台归类（鸿蒙与安卓同属移动端）', () => {
+  it('android、harmonyos 是同类，电脑平台不是', () => {
+    expect(SyncModel.isSameClass('android')).toBe(true);
+    expect(SyncModel.isSameClass('harmonyos')).toBe(true);
+    for (const p of ['windows', 'macos', 'linux', '']) {
+      expect(SyncModel.isSameClass(p)).toBe(false);
+    }
+  });
+
+  it('harmonyos 显示为 HarmonyOS', () => {
+    expect(SyncModel.platformText('harmonyos')).toBe('HarmonyOS');
+  });
+});
