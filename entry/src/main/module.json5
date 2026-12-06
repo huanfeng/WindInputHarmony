@@ -37,6 +37,7 @@
         "icon": "$media:app_icon",
         "description": "$string:ime_desc",
         "type": "inputMethod",
+        "dataGroupIds": ["group.com.windinput.ime"],
         "exported": true,
         "metadata": [
           {

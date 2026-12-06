@@ -42,7 +42,7 @@ for name in order:
 open(sys.argv[2], 'w').write(''.join(chain))
 PY
 
-# 2. Profile：模板换成本应用的包名、拉长有效期、去掉设备白名单
+# 2. Profile：模板换成本应用的包名、拉长有效期、去掉设备白名单、加数据共享组
 python3 - "$lib/UnsgnedDebugProfileTemplate.json" "$work/profile.json" "$bundle" <<'PY'
 import json, sys, time, uuid
 d = json.load(open(sys.argv[1]))
@@ -50,6 +50,8 @@ d['uuid'] = str(uuid.uuid4())
 d['validity'] = {'not-before': int(time.time()) - 86400, 'not-after': int(time.time()) + 365 * 86400}
 d['bundle-info']['bundle-name'] = sys.argv[3]
 d.pop('debug-info', None)
+# 设置 App 与输入法扩展的共享目录（module.json5 extensionAbilities.dataGroupIds，见 docs/ipc.md「大文件」）
+d['bundle-info']['data-group-ids'] = ['group.com.windinput.ime']
 json.dump(d, open(sys.argv[2], 'w'), indent=2)
 PY
 "$java_bin" -jar "$lib/hap-sign-tool.jar" sign-profile -mode localSign \

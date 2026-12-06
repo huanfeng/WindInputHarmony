@@ -209,4 +209,72 @@ describe('DeferredSession', () => {
     expect(log).toEqual(['focusGained']);
     expect(s.busy).toBe(false);
   });
+  // ── 设置页经 RPC 的调用（submit / whenReady）──────────────────────
+
+  it('whenReady：就绪前挂起、就绪后 resolve；已就绪立即 resolve', async () => {
+    const { s, ready } = setup();
+    let done = false;
+    s.whenReady().then(() => { done = true; });
+    await flush();
+    expect(done).toBe(false);
+    await ready();
+    expect(done).toBe(true);
+    await expect(s.whenReady()).resolves.toBeUndefined();
+  });
+
+  it('whenReady：构造失败时以该错误 reject', async () => {
+    const hooks: DeferredSessionHooks = {
+      create: () => Promise.reject(new Error('boom')),
+      onReady: vi.fn(), onBusyChanged: vi.fn(), onBypass: vi.fn(), deliver: vi.fn(), onError: vi.fn(),
+    };
+    const s = new DeferredSession(hooks);
+    const p = s.whenReady();
+    s.start();
+    await expect(p).rejects.toThrow('boom');
+    await expect(s.whenReady()).rejects.toThrow('boom');
+  });
+
+  it('submit：未就绪 reject；不忙时同步执行并交回结果与异常', async () => {
+    const { s, ready, hooks } = setup();
+    await expect(s.submit('x', () => 1, false)).rejects.toThrow('核心未就绪');
+    await ready();
+    await expect(s.submit('x', (c: any) => { c.phrases(); return 42; }, false)).resolves.toBe(42);
+    await expect(s.submit('x', () => { throw new Error('拒绝'); }, false)).rejects.toThrow('拒绝');
+    expect(hooks.onBusyChanged).not.toHaveBeenCalled();
+  });
+
+  it('submit：忙时排到重命令之后（保序），heavy 期间算忙、做完报不忙', async () => {
+    const { s, ready, log, release, hooks } = setup();
+    await ready();
+    log.length = 0;
+    s.runCommand({ kind: CMD_SELECT_SCHEMA, index: 1, id: '' });
+    const p = s.submit('q', (c: any) => { c.phrases(); return 'ok'; }, false);
+    await flush();
+    expect(log).toEqual(['async:1']);
+    release();
+    await expect(p).resolves.toBe('ok');
+    expect(log).toEqual(['async:1', 'phrases']);
+    const h = s.submit('reload', (c: any) => c.runCommandAsync({ kind: CMD_RELOAD_CONFIG }), true);
+    expect(s.busy).toBe(true);
+    await flush();
+    release();
+    await expect(h).resolves.toBe(true);
+    await flush();
+    expect(s.busy).toBe(false);
+    expect(hooks.onBusyChanged).toHaveBeenLastCalledWith(false);
+  });
+
+  it('submit：排队的调用失败只 reject 自己，不打断队列', async () => {
+    const { s, ready, log, release } = setup();
+    await ready();
+    log.length = 0;
+    s.runCommand({ kind: CMD_SELECT_SCHEMA, index: 1, id: '' });
+    const bad = s.submit('bad', () => { throw new Error('x'); }, false);
+    const good = s.submit('good', (c: any) => { c.phrases(); return 1; }, false);
+    await flush();
+    release();
+    await expect(bad).rejects.toThrow('x');
+    await expect(good).resolves.toBe(1);
+    expect(log).toEqual(['async:1', 'phrases']);
+  });
 });

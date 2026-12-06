@@ -89,6 +89,7 @@ import {
   FsClipboardFs, FsFile, FsSkinFs, MobilePaths, PrefsRecent, StatePrefs, parseToml,
 } from './PlatformIo';
 import { BackspaceGestureListener } from '../keyboard/BackspaceGestureMachine';
+import { RpcServer } from '../ipc/RpcServer';
 
 const DOMAIN = 0x0057;
 const TAG = 'WindIme';
@@ -275,6 +276,8 @@ export class ImeController implements ImeHub {
   private kbController: inputMethodEngine.KeyboardController | null = null;
   readonly editor: EditorBridge = new EditorBridge();
   private session: DeferredSession;
+  /** 设置 App 的请求经它转到本进程的核心与沙箱（docs/ipc.md） */
+  private rpcServer: RpcServer | null = null;
 
   /** 密码等敏感场景：绕过会话直输 */
   private directInput: boolean = false;
@@ -480,6 +483,8 @@ export class ImeController implements ImeHub {
     this.setupRoot();
     AppStorage.setOrCreate<InputRootModel>(ROOT_KEY, this.root);
     this.session.start();
+    this.rpcServer = new RpcServer(this.session, dirs, files, context);
+    this.rpcServer.start();
     this.root.bar.setPreparing(true);
     this.createPanel(context);
     this.ability.on('inputStart', this.onStartCb);
@@ -493,6 +498,10 @@ export class ImeController implements ImeHub {
   }
 
   onDestroy(): void {
+    if (this.rpcServer !== null) {
+      this.rpcServer.stop();
+      this.rpcServer = null;
+    }
     this.ability.off('inputStart', this.onStartCb);
     this.ability.off('inputStop', this.onStopCb);
     this.ability.off('keyboardShow', this.onShowCb);

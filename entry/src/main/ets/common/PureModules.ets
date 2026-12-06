@@ -10,6 +10,7 @@ import './Toml';
 import '../core/DeferredSession';
 import '../inputmethod/ViewContracts';
 import '../keyboard/TapHit';
+import './pure/Ipc';
 import './pure/Keyboard';
 import './pure/Layout';
 import './pure/Skin';

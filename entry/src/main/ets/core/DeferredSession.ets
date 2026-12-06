@@ -62,6 +62,16 @@ export interface DeferredSessionHooks {
 
 type Work = (core: WindCore) => void | Promise<void>;
 
+class ReadyWaiter {
+  resolve: () => void;
+  reject: (e: Error) => void;
+
+  constructor(resolve: () => void, reject: (e: Error) => void) {
+    this.resolve = resolve;
+    this.reject = reject;
+  }
+}
+
 export class DeferredSession {
   private hooks: DeferredSessionHooks;
   private core: WindCore | null = null;
@@ -69,6 +79,9 @@ export class DeferredSession {
   private pending: number = 0;
   private tail: Promise<void> = Promise.resolve();
   private lastSchemas: SchemaInfo[] = [];
+  /** 等就绪的调用方（设置页经 RPC 来的请求）；构造失败时以该错误 reject */
+  private readyWaiters: ReadyWaiter[] = [];
+  private failure: Error | null = null;
 
   // 未就绪时先记下、就绪后补设的开关（同安卓：首次弹键盘往往落在无痕框里，不补设就学进去了）
   private learningSuspended: boolean = false;
@@ -105,9 +118,70 @@ export class DeferredSession {
       core.setKeypad(this.keypad);
       this.core = core;
       this.hooks.onReady(core);
+      this.settleWaiters(null);
     }).catch((e: Error) => {
+      this.failure = e;
       this.hooks.onError('核心构造（保持直输）', e);
+      this.settleWaiters(e);
     });
+  }
+
+  private settleWaiters(err: Error | null): void {
+    const waiters = this.readyWaiters;
+    this.readyWaiters = [];
+    for (const w of waiters) {
+      if (err === null) {
+        w.resolve();
+      } else {
+        w.reject(err);
+      }
+    }
+  }
+
+  /** 就绪时 resolve；构造失败 reject（调用方自己加超时） */
+  whenReady(): Promise<void> {
+    if (this.core !== null) {
+      return Promise.resolve();
+    }
+    if (this.failure !== null) {
+      return Promise.reject(this.failure);
+    }
+    return new Promise<void>((resolve: () => void, reject: (e: Error) => void): void => {
+      this.readyWaiters.push(new ReadyWaiter(resolve, reject));
+    });
+  }
+
+  /**
+   * 设置页（经 RPC）对核心的一次调用，取回结果。与按键共用同一条保序语义：
+   * - 未就绪：reject（调用方先 whenReady）；
+   * - 忙（队列里有活）或 heavy（work 要 await 工作线程，如 runCommandAsync）：排到队尾，期间算忙；
+   * - 否则在 JS 线程立即同步做。
+   * 不走 enqueue：那条路把失败交给 onError 吞掉，这里要把结果 / 错误交回调用方。
+   */
+  submit<T>(what: string, work: (core: WindCore) => T | Promise<T>, heavy: boolean): Promise<T> {
+    const core = this.core;
+    if (core === null) {
+      return Promise.reject(new Error('核心未就绪：' + what));
+    }
+    if (!heavy && !this.busy) {
+      try {
+        return Promise.resolve(work(core));
+      } catch (e) {
+        return Promise.reject(e as Error);
+      }
+    }
+    if (this.pending++ === 0) {
+      this.hooks.onBusyChanged(true);
+    }
+    const run: Promise<T> = this.tail.then((): T | Promise<T> => work(core));
+    this.tail = run.then((): void => {
+    }, (): void => {
+    }).then((): void => {
+      if (--this.pending === 0) {
+        this.hooks.onBusyChanged(false);
+      }
+    });
+    return run;
   }
 
   private enqueue(what: string, work: Work): void {

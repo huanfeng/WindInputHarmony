@@ -5,6 +5,7 @@
     "pages/dev/KeyboardDev",
     "pages/dev/BarDev",
     "pages/dev/PanelsDev",
-    "pages/dev/InputDev"
+    "pages/dev/InputDev",
+    "pages/dev/RpcDev"
   ]
 }
