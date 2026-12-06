@@ -1,4 +1,7 @@
-# 鸿蒙移植实施计划（首轮：可用的拼音 / 五笔键盘）
+# 鸿蒙移植实施计划
+
+首轮（Stage 0–3）：可用的拼音 / 五笔键盘。第二轮（Stage 4–9）：完整移植安卓版全部功能，
+两端行为一致；逐项对照见 [docs/parity.md](docs/parity.md)。
 
 ## Stage 0: 仓库骨架
 **Goal**: 文档、许可、协作约定、私有 GitHub 仓库
@@ -23,13 +26,43 @@
 **Success Criteria**: 模拟器上拼音 / 五笔打出中文，空格上屏、选候选、退格清编码
 **Status**: Complete（模拟器走查：全拼 nihao→你好、五笔 wqiy→你、方案循环切换、中英切换、数字层、退格清编码）
 
-## Stage 4: 键盘完善
-**Goal**: 123 层 / 符号、Shift 与大写锁定、回车键动作标签、方案切换菜单、长按副字符、深浅色；
-上屏后的联想候选占住候选栏时工具行（方案 / 收起）无从点到，参照安卓的工具栏与候选栏关系处理
-**Success Criteria**: 模拟器手动走查清单全过
+## Stage 4: 地基——绑定对等、会话层、配置与测试设施
+**Goal**: 绑定层覆盖 wind-android 全部导出；ArkTS 会话层复刻 DeferredSession 语义；数据目录与 keyboard.toml 同安卓；
+host 上能跑 ArkTS 纯逻辑单测；鸿蒙版 emu-test 骨架
+**Success Criteria**:
+- `cargo test -p wind-harmony` 含 wind-android/tests 全部移植用例且通过；新增 `tomlToJson` / `jsonToToml`
+- 核心在后台构造（不阻塞面板首帧）；未就绪按键直通、忙时切方案排队、补设项生效、核心异常兜底并提示一次
+- `userRoot/mobile/keyboard.toml` 读写 `ui.android.*`，键名与默认值同安卓
+- `pnpm test`（vitest）能跑 `.ets` 纯逻辑模块；`scripts/emu-test.sh` 能按编号跑用例 [1]–[6]
+**Status**: In Progress（绑定对等进行中）
+
+## Stage 5: 键盘本体
+**Goal**: Canvas 自绘键盘（同安卓 KeyboardView 的命中、手势、rollover），TOML 布局三级解析与底行改写，
+keymap 覆盖，退格手势与删除撤销，九宫格，数字键盘左列，单手，振动/按键音/预览，皮肤运行时
+**Success Criteria**: parity.md K1–K9、I2–I5 行 ✅；对应安卓单测（BackspaceGestureMachine、LayoutParser、LayoutTweaks、
+Keymap*、NumberSideSymbols、T9Availability、TapHit、HardwareKeys、DeleteUndo、Skin*…）在 vitest 下通过；
+emu 用例 [1]–[33b]、[39]、[43]–[48e]、[68]–[68d]、[75]、[94]–[97] 通过
 **Status**: Not Started
 
-## Stage 5: 设置页
-**Goal**: 方案启用与排序、双拼布局、模糊音等核心开关（读写 config 经核心 config_api）、开源许可页
-**Success Criteria**: 设置改完回到输入框，键盘行为随之变化
+## Stage 6: 条区与面板
+**Goal**: 条区三态、候选栏、候选长按提示卡/菜单、工具栏钉项、快捷面板（含编辑）、键盘选择、展开候选、
+符号页、表情、剪贴板（存储 + 建议）、文本编辑面板
+**Success Criteria**: parity.md B1–B4、P1–P7 行 ✅；emu 用例 [9]、[13]、[17]、[25]、[26]、[31]–[37]、[49]–[53]、[62]–[64]、[69]–[74]、[80]–[93] 通过
+**Status**: Not Started
+
+## Stage 7: 设置 App
+**Goal**: settings_manifest.toml 驱动的设置页（同文案、同默认、同依赖），方案管理与方案表单、方案包导入、
+词库/命令短语/统计、键盘侧专属页、皮肤、关于/隐私/许可/诊断、高级与恢复默认、首页引导与试打页
+**Success Criteria**: parity.md S1–S8 行 ✅；SettingsManifest/SchemeFormValues/QuickSources/DictStatsFormat 等单测通过；
+emu 用例 [38]、[54]–[61]、[65]–[67]、[76]–[78]、[87]–[91] 通过
+**Status**: Not Started
+
+## Stage 8: 同步与平台能力
+**Goal**: 数据同步全套（官方 / WebDAV / S3、向导、设备、冲突、OAuth 回跳），文件关联导入，备份，更新检查（按发布渠道）
+**Success Criteria**: parity.md Y1 与「平台差异决定」全部定案；SyncModel 单测移植通过
+**Status**: Not Started
+
+## Stage 9: 全量对照验收
+**Goal**: emu-test 全部用例在鸿蒙跑通；parity.md 无 ⬜；文档收尾
+**Success Criteria**: `scripts/emu-test.sh` 全绿；parity.md 每行有证据
 **Status**: Not Started

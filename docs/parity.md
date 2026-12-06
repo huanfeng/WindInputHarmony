@@ -1,0 +1,292 @@
+# 安卓 ⇄ 鸿蒙 功能对照
+
+**目标**：鸿蒙版完整移植安卓版全部功能；凡平台支持的，两端**行为一致**（文案、默认值、阈值、时序、边界情况）。
+本文件是对照的总账：每个功能点在哪里实现、靠什么证明一致。
+
+对照基线：WindInputAndroid `b4a588a`（2026-12-04，v0.5.4-beta.1）。安卓侧后续有改动时，按 `git log b4a588a..` 增补本表。
+
+## 状态图例
+
+| 标记 | 含义 |
+| --- | --- |
+| ✅ | 已实现，且有下列「证据」之一通过 |
+| 🚧 | 部分实现 / 实现了但证据未补齐 |
+| ⬜ | 未开始 |
+| ⛔ | 平台不支持或不适用（必须写明原因与替代） |
+| 🔀 | 平台差异：行为按鸿蒙习惯调整（必须写明差异） |
+
+## 一致性的三层证据
+
+1. **Rust 绑定层**：`rust/wind-harmony/tests/` 逐文件移植 `wind-android/tests/`，同输入同断言。
+2. **ArkTS 纯逻辑**：与平台无关的逻辑（手势状态机、布局/键位解析合并、皮肤解析、删除撤销、设置清单模型…）
+   写成不依赖 `@kit.*` 的 `.ets` 模块，在 host 上用 vitest 跑（`pnpm test`），用例逐条移植安卓 `app/src/test`。
+3. **端到端**：`scripts/emu-test.sh` 在鸿蒙模拟器上按**安卓同编号**跑 `emu-test` 用例（hdc uitest 点击 + 读输入框）。
+
+另：设置页由同一份 `settings_manifest.toml` 驱动（随 `scripts/sync-data.sh` 从安卓仓同步），设置项文案/默认值/依赖天然一致。
+
+## 功能清单（明细）
+
+安卓侧逐项清单（含文件:行、阈值、默认值、易漏细节），由代码调研得出：
+
+- [键盘与输入服务](parity/android-keyboard.md)：按键手势、布局、条区、输入框适配、配置键全集
+- [面板与会话层](parity/android-panels-core.md)：快捷面板、键盘选择、展开候选、符号/表情/剪贴板/编辑面板、会话时序、持久化
+- [设置与皮肤](parity/android-settings-skin.md)：设置导航树与逐字文案、方案/词库/同步/统计/更新/诊断、皮肤格式
+  （ⓘ 全文与选项见 `entry/src/main/resources/rawfile/data/settings_manifest.toml`）
+
+## 功能区对照总表
+
+| 区 | 功能区 | 安卓参照 | 鸿蒙实现 | 阶段 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| R | Rust 绑定（WindCore 全部方法、方案包、同步句柄） | rust/wind-android | rust/wind-harmony | 4 | 🚧 |
+| C1 | 会话层：异步构造、未就绪直通、忙时排队、补设、CoreGuard | core/DeferredSession, RustSession, CoreGuard | inputmethod/session/ | 4 | ⬜ |
+| C2 | 数据目录：data / userRoot(mobile/…) / localRoot、出厂数据安装 | core/DataDirs, AssetsInstaller | core/DataDirs | 4 | 🚧 |
+| C3 | 键盘配置 keyboard.toml（ui.android.*） | core/UserConfig | core/UserConfig | 4 | ⬜ |
+| K1 | 布局：TOML 三级解析、26 键/123/数字/九宫格、底行改写 | keyboard/KeyboardLayout, LayoutRepository, LayoutTweaks | keyboard/layout/ | 5 | 🚧（写死的 26 键 + 数字层） |
+| K2 | 键位覆盖 keymap：解析/合并/预设/模板/func | keyboard/keymap/* | keyboard/keymap/ | 5 | ⬜ |
+| K3 | 键盘视图：命中、漂移容差、rollover、按下高亮、角标、键面 | keyboard/KeyboardView | keyboard/KeyboardView（Canvas） | 5 | ⬜ |
+| K4 | 手势：长按气泡、上/下滑、空格移光标、Shift 双击锁定 | KeyboardView, KeyPopupManager | 同上 | 5 | ⬜ |
+| K5 | 退格手势：连删/扩选/上滑清空/下滑恢复、删除撤销 | BackspaceGesture*, service/DeleteUndo | keyboard/BackspaceGesture* | 5 | ⬜ |
+| K6 | 九宫格：编码键、读法栏、左列符号、分词键 | T9*, KeyboardView | keyboard/ | 5 | ⬜ |
+| K7 | 数字键盘左列符号、单手模式、横竖屏行高、留边 | NumberSideSymbols, OneHandStrip | keyboard/ | 5 | ⬜ |
+| K8 | 反馈：振动、按键音、按键预览 | KeyHaptics | keyboard/ | 5 | ⬜ |
+| K9 | 皮肤运行时：调色板、几何、深浅色、内置皮肤、对比度 | skin/*, Palette | skin/ | 5 | ⬜ |
+| B1 | 条区三态：候选 / 剪贴板建议 / 工具栏，编码行 | BarView, CandidateBarView | bar/ | 6 | 🚧（候选 + 简易工具行） |
+| B2 | 候选栏：滚动续取、rebuilt、注释、分段、点选判据 | CandidateBarView | bar/ | 6 | 🚧 |
+| B3 | 候选长按：提示卡、操作菜单、复制 | CandidateMenuPopup | bar/ | 6 | ⬜ |
+| B4 | 工具栏钉项（11 项、最多 5 个）、词库准备中、无痕标记 | ToolbarItem, BarView | bar/ | 6 | ⬜ |
+| P1 | 快捷面板（含编辑工具栏） | panels/QuickPanelWindow | panels/ | 6 | ⬜ |
+| P2 | 键盘选择面板 | panels/KeyboardSelectWindow, KeyboardChoices | panels/ | 6 | ⬜ |
+| P3 | 展开候选面板（读法栏） | panels/ExpandedCandidatesWindow | panels/ | 6 | ⬜ |
+| P4 | 分类符号页（常用 54 + symbol_pages.toml、锁定、最近） | panels/SymbolWindow, SymbolPages | panels/ | 6 | ⬜ |
+| P5 | 表情面板（8 类 + 最近） | panels/EmojiWindow, EmojiData | panels/ | 6 | ⬜ |
+| P6 | 剪贴板面板与存储（50 条、置顶、clipboard.json） | panels/ClipboardWindow, core/ClipboardStore | panels/, core/ | 6 | ⬜ |
+| P7 | 文本编辑面板（选择模式、撤销重做） | panels/TextEditingWindow | panels/ | 6 | ⬜ |
+| I1 | 输入框适配：密码直输、数字/电话框、回车键动作、学习暂停 | service, LearningPolicy | inputmethod/ | 4 | 🚧 |
+| I2 | 组合态清理、光标前文、自动大写、自动空格、联想悬停 | service, AssocHold | inputmethod/ | 5 | 🚧 |
+| I3 | 中英键、切方案收尾、last_chinese_schema、首次方案卡片 | service | inputmethod/ | 5 | 🚧 |
+| I4 | 物理键盘（映射、吃键配对、只露条区） | HardwareKeys, service | inputmethod/ | 5 | ⬜ |
+| I5 | 系统子类型同步 | SchemaSubtypes | inputmethod/ | 5 | ⬜ |
+| S1 | 设置框架：清单驱动、engine/android 双来源、恢复默认、ⓘ | settings/SettingsActivity, SettingsManifest, SettingsValues | settings/ | 7 | ⬜ |
+| S2 | 方案管理：列表/启用/排序/详情表单/复制/删除/隐藏/导入 | SchemeSettingsScreen, SchemeImport* | settings/ | 7 | ⬜ |
+| S3 | 词库：我的词条、添加、导入导出、统计；命令短语 | Dict*, PhrasesSection | settings/ | 7 | ⬜ |
+| S4 | 统计页 | StatsSection | settings/ | 7 | ⬜ |
+| S5 | 键盘侧专属页：键位编辑、数字符号、几何、皮肤、快捷来源、tooltip 分段、emoji 模块、联想学习 | Keymap*, Numpad*, Geometry, Skin, QuickSources… | settings/ | 7 | ⬜ |
+| S6 | 关于：隐私、许可、诊断、反馈、更新检查 | About, Privacy, Licenses, Diagnostics, Update* | settings/ | 7 | ⬜ |
+| S7 | 高级：日志级别、恢复默认（键盘/输入/方案） | ResetSection, SettingsReset | settings/ | 7 | ⬜ |
+| S8 | 首页引导（启用/切换/试一试）与试打页 | HomeScreen, TestPadActivity | pages/ | 7 | 🚧 |
+| Y1 | 数据同步（官方/WebDAV/S3、向导、设备、冲突、OAuth） | SyncModel, SyncSection, SyncHub, OAuthCallbackActivity | settings/sync/ | 8 | ⬜ |
+
+## 平台差异决定
+
+| 安卓功能 | 鸿蒙处理 | 状态 |
+| --- | --- | --- |
+| 用户层在 `getExternalFilesDir`（用户可用文件管理器直接改） | 鸿蒙沙箱外部不可见；`userRoot` 放 `filesDir/user`，提供导入/导出入口替代手改 | 🔀 |
+| 系统输入法子类型（API34 附加子类型） | 鸿蒙子类型由 `input_method_config.json` 静态声明 + `InputMethodSubtype`；可行性待查 | 待定 |
+| 长按空格「语音输入」转发给系统语音输入法 | 待查鸿蒙是否有可转发的语音输入法 | 待定 |
+| 导航条避让 `nav_avoid`、挖孔 insets | 鸿蒙由面板（Panel）承担避让；评估后决定保留或隐藏该设置项 | 待定 |
+| 更新检查：下载 APK 直链 | 鸿蒙无侧载 APK；改为检查 HAP 版本 / 应用市场，待定发布渠道 | 待定 |
+| 诊断包读 logcat | 应用读不到 hilog；自维护环形日志文件后打包 | 🔀 |
+| 系统自动备份（backup_rules） | `BackupExtensionAbility` | 待定 |
+| OAuth 回跳（Custom Tabs + 自定义 scheme） | `skills.uris` 接回跳；验证码登录方式兜底 | 待定 |
+| 文件关联打开 .wpkg | `module.json5` skills 声明 uri/type | 待定 |
+
+
+## Android 单元测试对照（77 个文件）
+
+| 安卓测试 | 用例数 | 鸿蒙对应 | 状态 |
+| --- | --- | --- | --- |
+| keyboard/A11yActionTest.kt | 2 | | ⬜ |
+| keyboard/MultiTouchTest.kt | 4 | | ⬜ |
+| core/BackupRulesTest.kt | 5 | | ⬜ |
+| core/BundledSchemasTest.kt | 3 | | ⬜ |
+| core/CoreGuardTest.kt | 3 | | ⬜ |
+| core/FactoryConfigSyncTest.kt | 3 | | ⬜ |
+| core/HiddenSchemasTest.kt | 5 | | ⬜ |
+| core/KeyDropStatsTest.kt | 5 | | ⬜ |
+| core/LearningPolicyTest.kt | 3 | | ⬜ |
+| core/LegacyUserDataMigrationTest.kt | 4 | | ⬜ |
+| core/LogLevelTest.kt | 5 | | ⬜ |
+| core/MobileDirMigrationTest.kt | 4 | | ⬜ |
+| core/UiTraceTest.kt | 4 | | ⬜ |
+| core/UserConfigTest.kt | 4 | | ⬜ |
+| keyboard/BackspaceGestureMachineTest.kt | 36 | | ⬜ |
+| keyboard/CandidateTextTest.kt | 5 | | ⬜ |
+| keyboard/HardwareKeysTest.kt | 6 | | ⬜ |
+| keyboard/IconOverlayStampTest.kt | 6 | | ⬜ |
+| keyboard/InputRootViewDiagnosticsTest.kt | 4 | | ⬜ |
+| keyboard/InputRootViewInsetsTest.kt | 10 | | ⬜ |
+| keyboard/KeyHapticsTest.kt | 2 | | ⬜ |
+| keyboard/keymap/KeymapMergeTest.kt | 15 | | ⬜ |
+| keyboard/keymap/KeymapParserTest.kt | 13 | | ⬜ |
+| keyboard/keymap/KeymapPresetsTest.kt | 8 | | ⬜ |
+| keyboard/keymap/KeymapWriterTest.kt | 4 | | ⬜ |
+| keyboard/keymap/KeyTemplateTest.kt | 4 | | ⬜ |
+| keyboard/LayoutParserTest.kt | 21 | | ⬜ |
+| keyboard/LayoutRepositoryTest.kt | 3 | | ⬜ |
+| keyboard/LayoutTweaksTest.kt | 6 | | ⬜ |
+| keyboard/NumberSideSymbolsTest.kt | 18 | | ⬜ |
+| keyboard/OneHandStripTest.kt | 2 | | ⬜ |
+| keyboard/SvgIconParserTest.kt | 6 | | ⬜ |
+| keyboard/SymbolActionTest.kt | 4 | | ⬜ |
+| keyboard/T9AvailabilityTest.kt | 5 | | ⬜ |
+| keyboard/T9LongPressTest.kt | 3 | | ⬜ |
+| keyboard/T9SideSymbolsTest.kt | 4 | | ⬜ |
+| keyboard/TapHitTest.kt | 8 | | ⬜ |
+| keyboard/ToolbarItemTest.kt | 4 | | ⬜ |
+| keyboard/ToolbarPinEditTest.kt | 12 | | ⬜ |
+| panels/KeyboardChoicesTest.kt | 16 | | ⬜ |
+| panels/QuickPanelTileTest.kt | 3 | | ⬜ |
+| panels/SymbolPagesTest.kt | 3 | | ⬜ |
+| service/AssocHoldTest.kt | 3 | | ⬜ |
+| service/DeleteUndoTest.kt | 29 | | ⬜ |
+| service/SchemaSubtypesTest.kt | 3 | | ⬜ |
+| settings/ConfigSnapshotTest.kt | 2 | | ⬜ |
+| settings/DiagnosticsTest.kt | 11 | | ⬜ |
+| settings/DictBackupTest.kt | 5 | | ⬜ |
+| settings/DictStatsFormatTest.kt | 8 | | ⬜ |
+| settings/GeometrySectionTest.kt | 2 | | ⬜ |
+| settings/ImeSetupTest.kt | 2 | | ⬜ |
+| settings/KeymapEditModelTest.kt | 6 | | ⬜ |
+| settings/MoreSettingsTest.kt | 4 | | ⬜ |
+| settings/NoticesTest.kt | 4 | | ⬜ |
+| settings/OAuthCallbackGateTest.kt | 6 | | ⬜ |
+| settings/PrivacyPolicyTest.kt | 2 | | ⬜ |
+| settings/QuickSourcesTest.kt | 10 | | ⬜ |
+| settings/RawConfigValueTest.kt | 2 | | ⬜ |
+| settings/SchemaDetailTest.kt | 5 | | ⬜ |
+| settings/SchemaListTest.kt | 3 | | ⬜ |
+| settings/SchemeCopyTest.kt | 6 | | ⬜ |
+| settings/SchemeFormValuesTest.kt | 8 | | ⬜ |
+| settings/SchemeImportFilesTest.kt | 2 | | ⬜ |
+| settings/SchemeImportStateTest.kt | 5 | | ⬜ |
+| settings/SchemeSettingsModelTest.kt | 10 | | ⬜ |
+| settings/SchemesResetTest.kt | 2 | | ⬜ |
+| settings/SettingsManifestTest.kt | 28 | | ⬜ |
+| settings/SettingsResetTest.kt | 7 | | ⬜ |
+| settings/StatsDevicesTest.kt | 6 | | ⬜ |
+| settings/SyncModelTest.kt | 107 | | ⬜ |
+| settings/UpdateAutoTest.kt | 4 | | ⬜ |
+| settings/UpdateCheckTest.kt | 12 | | ⬜ |
+| skin/BuiltinSkinsTest.kt | 9 | | ⬜ |
+| skin/GeometryAdjustTest.kt | 10 | | ⬜ |
+| skin/SkinParserTest.kt | 18 | | ⬜ |
+| skin/SkinRuntimeGoldenTest.kt | 5 | | ⬜ |
+| skin/SkinSlotsTest.kt | 9 | | ⬜ |
+
+## 端到端用例对照（emu-test，同编号）
+
+| # | 用例 | 安卓脚本 | 鸿蒙 | 备注 |
+| --- | --- | --- | --- | --- |
+| 0 | 前置：确保中文方案 | emu-test.sh | ⬜ | |
+| 1 | 五笔组合上屏：aa + 空格 | emu-test.sh | ⬜ | |
+| 2 | 连续两轮组合（候选每轮都要出） | emu-test.sh | ⬜ | |
+| 3 | 空缓冲功能键 | emu-test.sh | ⬜ | |
+| 4 | 中文标点 | emu-test.sh | ⬜ | |
+| 5 | 候选点选 | emu-test.sh | ⬜ | |
+| 6 | 组合中退格删码 | emu-test.sh | ⬜ | |
+| 7 | 系统短语（命令直通车） | emu-test.sh | ⬜ | |
+| 8 | 条区总高恒定（编码栏出现不顶高键盘） | emu-test.sh | ⬜ | |
+| 9 | 快捷面板往返 | emu-test.sh | ⬜ | |
+| 10 | 首键延迟（词库预热） | emu-test.sh | ⬜ | |
+| 11 | 中英切换键 | emu-test.sh | ⬜ | |
+| 12 | 快速点击的按下反馈 | emu-test.sh | ⬜ | |
+| 13 | 候选栏滚动后可选中第 10 个以后的候选 | emu-test.sh | ⬜ | |
+| 14 | 跑完不改变活跃方案 | emu-test.sh | ⬜ | |
+| 15 | 收起键盘后组合态不残留 | emu-test.sh | ⬜ | |
+| 16 | 点编辑框移动光标后组合态不残留 | emu-test.sh | ⬜ | |
+| 17 | 编辑面板：选择 + 方向键 + 剪切 | emu-test.sh | ⬜ | |
+| 18 | 有编码时滑退格清编码，不动正文 | emu-test.sh | ⬜ | |
+| 19 | 有编码时回车上屏编码原文 | emu-test.sh | ⬜ | |
+| 20 | 第 2 行缩进的半键空白归最近的键 | emu-test.sh | ⬜ | |
+| 21 | 长按字母出大写 | emu-test.sh | ⬜ | |
+| 21b | 长按字母不动抬手出符号；右移选小写 | emu-test.sh | ⬜ | |
+| 21c | 边缘键 q / p 长按气泡被屏幕夹住，三个选项仍都够得着 | emu-test.sh | ⬜ | |
+| 21d | 单次 Shift 下长按气泡选符号：选完复位，下一字母不再大写 | emu-test.sh | ⬜ | |
+| 21e | 字母层默认符号（小米输入法）：中文 h“ j” m、，英文 h' j& m/ | emu-test.sh | ⬜ | |
+| 22 | 有编码时切中英先上屏字母原文 | emu-test.sh | ⬜ | |
+| 23 | 123 层：中文模式下的半角句点与中文句号 | emu-test.sh | ⬜ | |
+| 24 | 九宫格数字键盘 | emu-test.sh | ⬜ | |
+| 25 | 分类符号页：锁定后选符号上屏并停在本页、退格、返回 | emu-test.sh | ⬜ | |
+| 26 | 符号页：最近用过的放条区（重启后保留），常用格子不重复；点条区的符号也自动退回 | emu-test.sh | ⬜ | |
+| 27 | 英文补全：点候选上屏补全词并自动加空格 | emu-test.sh | ⬜ | |
+| 28 | 英文句首自动大写 | emu-test.sh | ⬜ | |
+| 29 | 密码框不自动大写、不补全 | emu-test.sh | ⬜ | |
+| 31 | 上屏后联想：学会「我们 → 一直」后点联想首位 | emu-test.sh | ⬜ | |
+| 32 | 联想态按空格出空格 | emu-test.sh | ⬜ | |
+| 33 | 联想态按退格直接删字、回车直接换行（移动端不让联想拦正事） | emu-test.sh | ⬜ | |
+| 33b | 英文下数字进编码栏（mp3、win10），中文下仍是首选上屏 + 数字 | emu-test.sh | ⬜ | |
+| 34 | 收起键盘后联想不残留 | emu-test.sh | ⬜ | |
+| 35 | 简入繁出：开启后「我们」上屏为「我們」 | emu-test.sh | ⬜ | |
+| 36 | 候选长按：提示卡 →「更多操作」→ 置顶第三个候选，再恢复默认 | emu-test.sh | ⬜ | |
+| 37 | 逗号、句号各占一键；五笔 emoj 出表情 | emu-test.sh | ⬜ | |
+| 38 | 设置页层级：首页 → 方案 → 五笔 → 上屏 → 返回；词库 → 我的词条、词库统计；联想学习数据 | emu-test.sh | ⬜ | |
+| 39 | 长按中英键竖排菜单：上滑选全拼打 ni，再选回五笔；不滑就松手什么都不做 | emu-test.sh | ⬜ | |
+| 40 | 开着「编码也显示在输入框里」：上屏后输入框不留占位符 | emu-test.sh | ⬜ | |
+| 41 | 首次使用：第一次弹键盘先出方案卡片，选完不再出 | emu-test.sh | ⬜ | |
+| 42 | 无障碍：键与候选是读屏看得见、可按的虚拟节点 | emu-test.sh | ⬜ | |
+| 43 | 单手模式：快捷面板开、收窄后照常打字、换边、退出 | emu-test.sh | ⬜ | |
+| 44 | 物理键盘：按键进引擎、快捷键放行、只露条区 | emu-test.sh | ⬜ | |
+| 45 | 软键盘数字不选候选、工具栏常驻按钮 | emu-test.sh | ⬜ | |
+| 46 | 命令短语：打开出厂关闭的时间戳 tmts，打出来，再恢复默认 | emu-test.sh | ⬜ | |
+| 47 | 拼音首单元读法：xian 展开后左栏点 xi，候选换成 xi'an 的（西安） | emu-test.sh | ⬜ | |
+| 47 | 横屏：键盘铺满整宽（挖孔在侧边）、输入框不被挤出屏外、照常打字 | emu-test.sh | ⬜ | |
+| 48 | 退格上滑正上方删光标前，编辑面板撤销找回、重做再删 | emu-test.sh | ⬜ | |
+| 48a | 退格上滑正上方：只删光标前，光标后的内容保留 | emu-test.sh | ⬜ | |
+| 48b | 退格上滑后左移：清空整个输入框 | emu-test.sh | ⬜ | |
+| 48c | 退格上滑未过阈值抬手 = 反悔，不删 | emu-test.sh | ⬜ | |
+| 48d | 左滑扩选后滑回起点，不抬手一气呵成上滑删光标前 | emu-test.sh | ⬜ | |
+| 48e | 左滑扩选抬手删选区；符号页退格同样支持上滑 | emu-test.sh | ⬜ | |
+| 49 | 智能联想：前缀词只显示补出的一截、出下一词；可开「空格选首个联想」 | emu-test.sh | ⬜ | |
+| 50 | 联想看光标前文：逐字上屏「今」「天」，下一词按「今天」接 | emu-test.sh | ⬜ | |
+| 51 | 英文标签改成 A：中英键、英文补空格、联想态回车照常（判据是引擎的 latin_input，不是标签文字） | emu-test.sh | ⬜ | |
+| 52 | 按键语义归核心：关自动空格、挪光标后句点、物理键数字选词、联想态上滑数字 | emu-test.sh | ⬜ | |
+| 53 | 英文组码时点符号页符号、九宫格数字：选词后不多补空格（commitDirect 不补） | emu-test.sh | ⬜ | |
+| 53b | 文件关联的 intent-filter 匹配：.wpkg / zip 的 VIEW 与 SEND 都能解析到导入 Activity | schema-import.sh | ⬜ | |
+| 54 | 导入方案：98 五笔（文件关联入口）预览 → 导入 → 可启用 → 删除 | schema-import.sh | ⬜ | |
+| 55 | 导入方案：覆盖自带方案要二次确认、列表与显示名随之更新，「恢复自带版本」回到自带名 | schema-import.sh | ⬜ | |
+| 56 | 导入方案：覆盖被自带混输引用的自带方案（pinyin）并遮住自带词库，可恢复 | schema-import.sh | ⬜ | |
+| 57 | 导入方案：非方案包 zip 如实报失败 | schema-import.sh | ⬜ | |
+| 58 | 方案设置页：方案列表每行有齿轮，分组按方案类型列出，返回回到列表 | schema-settings.sh | ⬜ | |
+| 59 | 方案设置页：五笔改成英文标点，切走再切回后逗号出半角；选回「跟随全局」后恢复 | schema-settings.sh | ⬜ | |
+| 60 | 方案设置页：五笔改「全码唯一自动上屏」，打 wynb 立即生效；拨回默认后恢复 | schema-settings.sh | ⬜ | |
+| 61 | 方案设置页：标题栏恢复默认——分组页只清本组，第一屏清整个方案，扩展词库开关不受影响 | schema-settings.sh | ⬜ | |
+| 62 | 编辑工具栏：预览按顺序显示、拖动换位（往后、往前） | toolbar-edit.sh | ⬜ | |
+| 63 | 编辑工具栏：⊖ 移除、＋ 加入（排到末尾） | toolbar-edit.sh | ⬜ | |
+| 64 | 编辑工具栏：满 5 个拒绝再加；完成后工具栏照新顺序摆 | toolbar-edit.sh | ⬜ | |
+| 65 | 数字键盘符号：设置页删除、拖动排序，键盘左列跟着变 | numpad-side.sh | ⬜ | |
+| 66 | 数字键盘符号：添加（重复拒绝、排到末尾）；恢复默认弹框确认 | numpad-side.sh | ⬜ | |
+| 67 | 键盘左列：惯性滑到底露出「自定义」，点开直达设置页 | numpad-side.sh | ⬜ | |
+| 68 | 退格下滑恢复：两次按压删的两个字一次恢复，恢复后不能再恢复 | backspace-undo.sh | ⬜ | |
+| 68a | 清空后下滑恢复，光标回到原位 | backspace-undo.sh | ⬜ | |
+| 68b | 删后打字再下滑：不恢复 | backspace-undo.sh | ⬜ | |
+| 68c | 下滑未过阈值 = 反悔；扩选删、删光标前也能恢复 | backspace-undo.sh | ⬜ | |
+| 68d | 符号页（面板）退格同样支持下滑恢复 | backspace-undo.sh | ⬜ | |
+| 69 | 键盘选择：工具栏出厂常驻「键盘」排第一，打开后列出方案、清风英文、英文直输、键盘管理，五笔高亮 | keyboard-select.sh | ⬜ | |
+| 70 | 键盘选择：点「全键盘拼音」切到拼音并回到键盘，再点「五笔键盘」切回 | keyboard-select.sh | ⬜ | |
+| 71 | 键盘选择：点「英文直输」字母直出、无候选，切回五笔 | keyboard-select.sh | ⬜ | |
+| 72 | 键盘选择：点「清风英文」进英文方案出补全候选，中英键切回五笔 | keyboard-select.sh | ⬜ | |
+| 73 | 键盘选择：「键盘管理」打开设置的方案页 | keyboard-select.sh | ⬜ | |
+| 74 | 快捷面板：顶上不再有方案行，「键盘」格打开键盘选择，「设置」在最后一格 | keyboard-select.sh | ⬜ | |
+| 75 | 「123」默认先进九宫数字（不设 number_page 时） | keyboard-select.sh | ⬜ | |
+| 76 | 关于：隐私政策页可打开，写明不联网与数据删除方式 | release-prep.sh | ⬜ | |
+| 77 | 关于：分享诊断信息弹出系统分享面板 | release-prep.sh | ⬜ | |
+| 78 | 高级：恢复键盘设置清掉 ui.android.*（弹框确认），词库与输入设置不动 | release-prep.sh | ⬜ | |
+| 79 | 系统输入法子类型：标签是方案名，当前子类型随方案切换 | release-prep.sh | ⬜ | |
+| 80 | 快捷输入：已有重复上屏候选时，上滑数字进缓冲，算式空格上屏结果 | quick-input.sh | ⬜ | |
+| 81 | 快捷输入：从工具栏进入，已有重复候选时上滑数字同样进缓冲 | quick-input.sh | ⬜ | |
+| 82 | 普通五笔组码时上滑数字：首选上屏再接数字（不选词） | quick-input.sh | ⬜ | |
+| 83 | 快捷输入：九宫数字页打 12+3 进缓冲（不顶重复候选上屏），空格上屏 15 | quick-input.sh | ⬜ | |
+| 84 | 快捷输入：全键盘 123 层打 12-3.5（半角句点是原样上屏键）进缓冲，空格上屏 8.5 | quick-input.sh | ⬜ | |
+| 85 | 无编码时九宫数字、句点、左列符号照旧原样上屏（中文模式句点不变「。」） | quick-input.sh | ⬜ | |
+| 86 | 五笔组码时九宫数字：首选上屏再接数字（不选词） | quick-input.sh | ⬜ | |
+| 87 | 设置「输入 → 快捷输入 → 小数保留位数」拖到 2：快捷输入里 1/3 上屏 0.33 | quick-input.sh | ⬜ | |
+| 88 | 快捷候选来源：把「英文」拖到「拼音」之前，快捷输入 man 空格上屏英文 | quick-input.sh | ⬜ | |
+| 89 | 快捷候选来源：关掉「英文」后快捷输入里不再出英文候选 | quick-input.sh | ⬜ | |
+| 90 | 快捷候选来源：恢复默认（弹框确认）回到出厂来源与顺序 | quick-input.sh | ⬜ | |
+| 91 | 快捷候选来源：打开「快捷输入历史」才出现「历史条数上限」 | quick-input.sh | ⬜ | |
+| 92 | 联想：手指按在候选条上滑动超过 5 秒不收，松手后重新计时再收 | assoc-hold.sh | ⬜ | |
+| 93 | 联想：长按候选弹出提示卡，卡开着超过 5 秒联想不收；收起卡片后重新计时再收 | assoc-hold.sh | ⬜ | |
+| 94 | 组码中上滑 / 123 层打 -：首选上屏再接 -，不进编码、不翻页 | touch-minus.sh | ⬜ | |
+| 95 | 键位覆盖：z 上滑《、c 下滑——、x 下滑全选 | keymap-gestures.sh | ⬜ | |
+| 96 | 键位覆盖：z 上滑模板 {date} | keymap-gestures.sh | ⬜ | |
+| 97 | 有编码时空格上滑选第二候选、中英键上滑选第三候选 | keymap-gestures.sh | ⬜ | |
