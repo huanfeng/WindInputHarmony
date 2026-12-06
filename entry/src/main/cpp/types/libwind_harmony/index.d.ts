@@ -328,6 +328,9 @@ export interface UiEvent {
 
 export const initLogging: (filter: string) => void;
 
+/** TOML 文本 → JSON 文本（日期时间转 RFC 3339 字符串）；语法错抛 Error。读取见 ets/common/Toml.ets */
+export const tomlToJson: (text: string) => string;
+
 export class WindCore {
   /** listener 在 JS 线程上被调用（Rust 侧经 ThreadsafeFunction 投递） */
   constructor(dataDir: string, userRoot: string, localRoot: string, schema: string,

@@ -94,6 +94,12 @@ pub fn init_logging(filter: String) {
     crate::hilog::init(&filter);
 }
 
+/// TOML 文本 → JSON 文本（ArkTS 侧 `JSON.parse` 后按 common/Toml.ets 读取）。语法错抛 Error。
+#[napi]
+pub fn toml_to_json(text: String) -> Result<String> {
+    crate::toml_text::toml_to_json(&text).map_err(rejected)
+}
+
 #[napi(js_name = "WindCore")]
 pub struct JsWindCore {
     inner: WindCore,

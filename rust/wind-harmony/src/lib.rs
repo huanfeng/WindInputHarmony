@@ -33,6 +33,7 @@ mod hilog;
 pub mod napi;
 pub mod scheme;
 pub mod sync;
+pub mod toml_text;
 
 pub use scheme::{SchemeDeleteInfo, SchemeImportInfo, SchemePreviewInfo};
 pub use sync::SyncHandle;

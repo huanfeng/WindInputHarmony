@@ -15,6 +15,9 @@ tracing = "0.1"
 # 只用来读 zip 中央目录里声明的解压后大小（手机端另设更低的上限，见 scheme::MAX_UNPACKED_BYTES）。
 # 与安卓仓、主仓 wind-transfer 同一版本同一组 feature，已在依赖树里，不多编一份代码。
 zip = { version = "2", default-features = false, features = ["deflate"] }
+# tomlToJson（toml_text.rs）：与核心（主仓 workspace）同一版本，已在依赖树里
+toml = "0.8"
+serde_json = "1"
 
 # N-API 只在鸿蒙目标上编译：host 上不链接 libace_napi，`cargo test` 才跑得起来。
 [target.'cfg(target_env = "ohos")'.dependencies]
@@ -27,7 +30,6 @@ tracing-subscriber = { version = "0.3", default-features = false, features = ["s
 napi-build-ohos = "1.2"
 
 [dev-dependencies]
-toml = "0.8"
 # 方案包测试在代码里现打 zip / 建临时目录，不往仓库塞二进制样例。
 tempfile = "3"
 
