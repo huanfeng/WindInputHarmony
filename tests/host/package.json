@@ -1,0 +1,14 @@
+{
+  "name": "wind-harmony-host-tests",
+  "private": true,
+  "description": "在 host 上跑 entry/src/main/ets 下与平台无关的纯逻辑模块（.ets 按 TS 编译）",
+  "type": "module",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
