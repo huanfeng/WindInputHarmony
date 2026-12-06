@@ -13,5 +13,6 @@ import '../keyboard/TapHit';
 import './pure/Keyboard';
 import './pure/Layout';
 import './pure/Skin';
+import './pure/Service';
 import './pure/Settings';
 import './pure/Sync';

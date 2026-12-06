@@ -148,6 +148,14 @@ export class DeferredSession {
     return this.busy ? null : this.core;
   }
 
+  /**
+   * 本类没有包装的查询（命令短语、方案设置等）直接取核心：同样只在就绪且不忙时给，忙时为 null。
+   * 调用方只做查询，不能拿去改状态（那会绕过排队保序）。
+   */
+  rawCore(): WindCore | null {
+    return this.idle();
+  }
+
   // ── 不取返回值 ───────────────────────────────────────────────
 
   focusGained(): void {

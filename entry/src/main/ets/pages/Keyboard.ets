@@ -1,263 +1,193 @@
-// 软键盘面板页（Panel.setUiContent 加载）。只管画与把按键报给 ImeController，不做输入判断。
+// 软键盘面板页（Panel.setUiContent 加载）：输入法根布局（安卓 keyboard/InputRootView.kt + 服务里
+// onCreateInputView 搭的那棵视图树）。只摆视图，状态全在 InputRootModel，回调交给 ImeController 的各 Listener。
 //
-// 布局首轮写死（26 键 + 数字符号层），安卓版的 TOML 布局、长按副字符、上滑等见 IMPLEMENTATION_PLAN Stage 4。
+// 自上而下：顶部透明余量（键区气泡、上滑气泡伸到这里；余量不在面板的输入热区里，触摸落到宿主）
+// → 条区（面板让位时隐藏）→ 面板区（键盘 / 各面板；单手时一侧让出一条）→ 底部留空。
+// 最上层叠两层覆盖：键区气泡层（不接触摸）、候选长按卡片层（有卡片时拦触摸，点外面只收起）。
+import { ImeController } from '../inputmethod/ImeController';
+import { InputRootModel, PanelKind, ROOT_KEY } from '../inputmethod/InputRootModel';
+import { KeyboardModel } from '../keyboard/KeyboardModel';
+import { KeyboardView } from '../keyboard/KeyboardView';
+import { KeyboardPopupLayer } from '../keyboard/KeyboardPopupLayer';
+import { cssColor } from '../keyboard/KeyIcons';
+import { KeyVibrator } from '../keyboard/KeyVibrator';
+import { OneHandStrip } from '../keyboard/OneHandStrip';
+import { BarView } from '../bar/BarView';
+import { CandidatePopupLayer } from '../bar/CandidatePopupLayer';
+import { PanelMetrics } from '../panels/PanelMetrics';
+import { QuickPanel } from '../panels/QuickPanel';
+import { KeyboardSelectPanel } from '../panels/KeyboardSelectPanel';
+import { ExpandedCandidatesPanel } from '../panels/ExpandedCandidatesPanel';
+import { SymbolPanel } from '../panels/SymbolPanel';
+import { EmojiPanel } from '../panels/EmojiPanel';
+import { ClipboardPanel } from '../panels/ClipboardPanel';
+import { TextEditingPanel } from '../panels/TextEditingPanel';
 
-import {
-  ImeController, KeyAction, BAR_HEIGHT, KEY_ROW_HEIGHT, PANEL_PADDING,
-} from '../inputmethod/ImeController';
-import { KeyboardState, KeyLayer, ShiftState, STATE_KEY } from '../inputmethod/KeyboardState';
-
-/** 一个键的定义 */
-class KeyDef {
-  label: string;
-  action: KeyAction;
-  /** CHAR / LITERAL 的字符 */
-  text: string;
-  weight: number;
-  /** 功能键（底色区分） */
-  fn: boolean;
-
-  constructor(label: string, action: KeyAction, text: string, weight: number, fn: boolean) {
-    this.label = label;
-    this.action = action;
-    this.text = text;
-    this.weight = weight;
-    this.fn = fn;
-  }
-}
-
-function chars(s: string): KeyDef[] {
-  const out: KeyDef[] = [];
-  for (const c of s.split('')) {
-    out.push(new KeyDef(c, KeyAction.CHAR, c, 1, false));
-  }
-  return out;
-}
-
-function fnKey(label: string, action: KeyAction, weight: number): KeyDef {
-  return new KeyDef(label, action, '', weight, true);
-}
-
-/** 半个键宽的留白（第二行字母居中） */
-function gap(weight: number): KeyDef {
-  return new KeyDef('', KeyAction.LITERAL, '', weight, false);
-}
-
-const REPEAT_DELAY_MS = 400;
-const REPEAT_INTERVAL_MS = 60;
-
-@Entry
+/** 单手条（安卓 keyboard/OneHandStrip.kt 的视图部分）：换边 / 退出单手 */
 @Component
-struct Keyboard {
-  @StorageLink(STATE_KEY) st: KeyboardState = new KeyboardState();
-  private repeatTimer: number = -1;
-  private repeatInterval: number = -1;
+struct OneHandStripView {
+  @ObjectLink root: InputRootModel;
 
-  private rows(): KeyDef[][] {
-    const comma = this.st.latinInput ? ',' : '，';
-    const period = this.st.latinInput ? '.' : '。';
-    const lang = this.st.latinInput ? '英' : '中';
-    const bottom: KeyDef[] = [
-      fnKey(this.st.layer === KeyLayer.ALPHA ? '123' : 'ABC', KeyAction.LAYER, 1.5),
-      new KeyDef(comma, KeyAction.CHAR, ',', 1, false),
-      new KeyDef(this.st.schemaName, KeyAction.SPACE, '', 4.5, false),
-      new KeyDef(period, KeyAction.CHAR, '.', 1, false),
-      fnKey(lang, KeyAction.LANGUAGE, 1),
-      fnKey(this.st.enterLabel, KeyAction.ENTER, 1.5),
-    ];
-    if (this.st.layer === KeyLayer.NUMBER) {
-      return [
-        chars('1234567890'),
-        chars('-/:;()@"&?'),
-        [new KeyDef('#', KeyAction.CHAR, '#', 1.5, true)].concat(chars('%*+=_!\'')).concat([fnKey('⌫', KeyAction.BACKSPACE, 1.5)]),
-        bottom,
-      ];
-    }
-    const upper = this.st.shift !== ShiftState.OFF;
-    const letters = (s: string): KeyDef[] => {
-      const keys = chars(s);
-      if (upper) {
-        for (const k of keys) {
-          k.label = k.label.toUpperCase();
+  @Builder
+  stripButton(label: string, onTap: () => void) {
+    Text(label)
+      .fontSize(13)
+      .textAlign(TextAlign.Center)
+      .fontColor(cssColor(this.root.keyboard.palette.text))
+      .width('100%')
+      .height(64 - 12)
+      .borderRadius(8)
+      .backgroundColor(cssColor(this.root.keyboard.palette.keySpecial))
+      .stateStyles({
+        pressed: {
+          .backgroundColor(cssColor(this.root.keyboard.palette.keyPressed))
         }
-      }
-      return keys;
-    };
-    return [
-      letters('qwertyuiop'),
-      [gap(0.5)].concat(letters('asdfghjkl')).concat([gap(0.5)]),
-      [fnKey(this.st.shift === ShiftState.LOCKED ? '⇪' : '⇧', KeyAction.SHIFT, 1.5)]
-        .concat(letters('zxcvbnm')).concat([fnKey('⌫', KeyAction.BACKSPACE, 1.5)]),
-      bottom,
-    ];
-  }
-
-  // ── 退格长按连删 ──────────────────────────────────────────────
-
-  private startRepeat(): void {
-    this.stopRepeat();
-    ImeController.get().onKey(KeyAction.BACKSPACE, '');
-    this.repeatTimer = setTimeout(() => {
-      this.repeatInterval = setInterval(() => {
-        ImeController.get().onKey(KeyAction.BACKSPACE, '');
-      }, REPEAT_INTERVAL_MS);
-    }, REPEAT_DELAY_MS);
-  }
-
-  private stopRepeat(): void {
-    if (this.repeatTimer >= 0) {
-      clearTimeout(this.repeatTimer);
-      this.repeatTimer = -1;
-    }
-    if (this.repeatInterval >= 0) {
-      clearInterval(this.repeatInterval);
-      this.repeatInterval = -1;
-    }
-  }
-
-  aboutToDisappear(): void {
-    this.stopRepeat();
-  }
-
-  // ── 候选栏 ────────────────────────────────────────────────────
-
-  @Builder
-  candidateBar() {
-    Column() {
-      if (this.st.preedit.length > 0) {
-        Text(this.st.preedit)
-          .fontSize(13)
-          .fontColor($r('app.color.key_text_secondary'))
-          .height(16)
-          .width('100%')
-          .padding({ left: 8 })
-      }
-      if (this.st.candidates.length > 0) {
-        List({ space: 2 }) {
-          ForEach(this.st.candidates, (item: string, index: number) => {
-            ListItem() {
-              Text(item)
-                .fontSize(18)
-                .fontColor(index === this.st.selected ? $r('app.color.accent') : $r('app.color.key_text'))
-                .padding({ left: 10, right: 10 })
-                .height('100%')
-            }
-            .onClick(() => {
-              ImeController.get().selectCandidate(index);
-            })
-          }, (item: string, index: number) => index + ':' + item)
-        }
-        .listDirection(Axis.Horizontal)
-        .scrollBar(BarState.Off)
-        .layoutWeight(1)
-        .width('100%')
-        .onReachEnd(() => {
-          ImeController.get().loadMoreCandidates();
-        })
-      } else {
-        this.toolRow()
-      }
-    }
-    .height(BAR_HEIGHT)
-    .width('100%')
-  }
-
-  @Builder
-  toolRow() {
-    Row() {
-      Text(this.st.modeLabel)
-        .fontSize(16)
-        .fontColor($r('app.color.accent'))
-        .width(40)
-        .height('100%')
-        .textAlign(TextAlign.Center)
-        .onClick(() => {
-          ImeController.get().nextSchema();
-        })
-      Text(this.st.ready ? this.st.toast : '正在准备词库…')
-        .fontSize(14)
-        .fontColor($r('app.color.key_text_secondary'))
-        .layoutWeight(1)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-      Text('⌄')
-        .fontSize(22)
-        .fontColor($r('app.color.key_text'))
-        .width(44)
-        .height('100%')
-        .textAlign(TextAlign.Center)
-        .onClick(() => {
-          ImeController.get().hideKeyboard();
-        })
-    }
-    .layoutWeight(1)
-    .width('100%')
-  }
-
-  // ── 键 ────────────────────────────────────────────────────────
-
-  @Builder
-  keyCell(k: KeyDef) {
-    if (k.label.length === 0 && k.action === KeyAction.LITERAL) {
-      Blank().layoutWeight(k.weight)
-    } else {
-      Text(k.label)
-        .fontSize(k.label.length > 2 ? 14 : 20)
-        .fontColor($r('app.color.key_text'))
-        .textAlign(TextAlign.Center)
-        .maxLines(1)
-        .textOverflow({ overflow: TextOverflow.Ellipsis })
-        .height('100%')
-        .layoutWeight(k.weight)
-        .margin({ left: 3, right: 3, top: 4, bottom: 4 })
-        .borderRadius(6)
-        .backgroundColor(this.keyColor(k))
-        .stateStyles({
-          pressed: {
-            .backgroundColor($r('app.color.key_pressed'))
-          }
-        })
-        .onTouch((e: TouchEvent) => {
-          if (k.action !== KeyAction.BACKSPACE) {
-            return;
-          }
-          if (e.type === TouchType.Down) {
-            this.startRepeat();
-          } else if (e.type === TouchType.Up || e.type === TouchType.Cancel) {
-            this.stopRepeat();
-          }
-        })
-        .onClick(() => {
-          if (k.action !== KeyAction.BACKSPACE) {
-            ImeController.get().onKey(k.action, k.text);
-          }
-        })
-    }
-  }
-
-  private keyColor(k: KeyDef): ResourceColor {
-    if (k.action === KeyAction.SHIFT && this.st.shift === ShiftState.LOCKED) {
-      return $r('app.color.key_pressed');
-    }
-    return k.fn ? $r('app.color.key_fn_bg') : $r('app.color.key_bg');
+      })
+      .onClick(() => {
+        KeyVibrator.tap();
+        onTap();
+      })
   }
 
   build() {
     Column() {
-      this.candidateBar()
-      ForEach(this.rows(), (row: KeyDef[], r: number) => {
-        Row() {
-          ForEach(row, (k: KeyDef) => {
-            this.keyCell(k)
-          }, (k: KeyDef, i: number) => r + ':' + i + ':' + k.label)
+      this.stripButton('换边', () => ImeController.get().switchOneHandSide())
+      Blank().height(12 + 12)
+      this.stripButton('退出\n单手', () => ImeController.get().setOneHand(OneHandStrip.OFF))
+    }
+    .padding(6)
+    .justifyContent(FlexAlign.Center)
+    .height('100%')
+    .width(this.root.screenWidthVp * OneHandStrip.WIDTH_FRACTION)
+    .backgroundColor(cssColor(this.root.background))
+  }
+}
+
+/** 面板区：按 activePanel 切换键盘与各面板（安卓 InputWindowManager） */
+@Component
+struct PanelArea {
+  @ObjectLink root: InputRootModel;
+  areaWidth: number = 360;
+
+  @Builder
+  keyboardArea(kb: KeyboardModel) {
+    KeyboardView({ model: kb })
+  }
+
+  build() {
+    Column() {
+      if (this.root.activePanel === PanelKind.KEYBOARD) {
+        // 键盘模型换了新实例（几何变了）时按 epoch 重建组件：KeyboardView 的 model 是普通属性，只在构造时取
+        ForEach([this.root.epoch], (e: number) => {
+          this.keyboardArea(this.root.keyboard)
+        }, (e: number): string => `kb${e}`)
+      } else if (this.root.activePanel === PanelKind.QUICK) {
+        QuickPanel({ model: this.root.quick, listener: ImeController.get().quickListener,
+          windowWidth: this.areaWidth })
+      } else if (this.root.activePanel === PanelKind.KEYBOARD_SELECT) {
+        KeyboardSelectPanel({ model: this.root.select, listener: ImeController.get().selectListener })
+      } else if (this.root.activePanel === PanelKind.EXPANDED) {
+        ExpandedCandidatesPanel({ model: this.root.expanded, listener: ImeController.get().expandedListener })
+      } else if (this.root.activePanel === PanelKind.SYMBOL) {
+        SymbolPanel({ model: this.root.symbol, listener: ImeController.get().symbolListener,
+          recentStore: ImeController.get().recentSymbolStore, windowWidth: this.areaWidth })
+      } else if (this.root.activePanel === PanelKind.EMOJI) {
+        EmojiPanel({ model: this.root.emoji, listener: ImeController.get().emojiListener,
+          recentStore: ImeController.get().recentEmojiStore, windowWidth: this.areaWidth })
+      } else if (this.root.activePanel === PanelKind.CLIPBOARD) {
+        ClipboardPanel({ model: this.root.clip, store: ImeController.get().clipStore(),
+          listener: ImeController.get().clipboardListener, windowWidth: this.areaWidth })
+      } else if (this.root.activePanel === PanelKind.TEXT_EDIT) {
+        TextEditingPanel({ model: this.root.edit, listener: ImeController.get().editListener,
+          windowWidth: this.areaWidth })
+      }
+    }
+    .width('100%')
+  }
+}
+
+@Entry
+@Component
+struct Keyboard {
+  @StorageLink(ROOT_KEY) root: InputRootModel = ImeController.get().root;
+
+  aboutToAppear(): void {
+    // 引擎提示：输入法进程没有 Activity，经本页的 UIContext 弹 Toast（安卓是系统 Toast）
+    ImeController.get().toastSink = (text: string): void => {
+      try {
+        this.getUIContext().getPromptAction().showToast({ message: text, duration: 1500 });
+      } catch (e) {
+        // 弹不出：日志里已有
+      }
+    };
+  }
+
+  aboutToDisappear(): void {
+    ImeController.get().toastSink = null;
+  }
+
+  private areaWidth(): number {
+    const oneHand = this.root.oneHand !== OneHandStrip.OFF;
+    const full = this.root.screenWidthVp - this.root.sideGapVp * 2;
+    return oneHand ? full - this.root.screenWidthVp * OneHandStrip.WIDTH_FRACTION : full;
+  }
+
+  /** 面板区高度：保留条区的窗口（键盘 / 展开候选 / 符号页）占键盘的高度，其余面板连条区一起占 */
+  private areaHeight(): number {
+    if (this.root.barVisible) {
+      return this.root.activePanel === PanelKind.KEYBOARD ? this.root.panelAreaVp : PanelMetrics.keyboardHeight();
+    }
+    return this.root.bar.totalHeight + this.root.panelAreaVp;
+  }
+
+  build() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      Column() {
+        // 顶部透明余量
+        Column().width('100%').height(this.root.popupMarginVp)
+        Column() {
+          if (this.root.barVisible) {
+            BarView({
+              model: this.root.bar,
+              listener: ImeController.get().barListener,
+              candidateListener: ImeController.get().candidateListener,
+            })
+          }
+          if (!this.root.hardKeyboardOnly) {
+            Row() {
+              if (this.root.oneHand === OneHandStrip.RIGHT) {
+                OneHandStripView({ root: this.root })
+              }
+              PanelArea({ root: this.root, areaWidth: this.areaWidth() })
+                .layoutWeight(1)
+              if (this.root.oneHand === OneHandStrip.LEFT) {
+                OneHandStripView({ root: this.root })
+              }
+            }
+            .width('100%')
+            .height(this.areaHeight())
+            .alignItems(VerticalAlign.Top)
+          }
+          Column().width('100%').height(this.root.bottomGapVp + this.root.systemInsetVp)
         }
-        .height(KEY_ROW_HEIGHT)
         .width('100%')
-      }, (row: KeyDef[], r: number) => r + ':' + row.map((k: KeyDef) => k.label).join(''))
+        .padding({ left: this.root.sideGapVp, right: this.root.sideGapVp })
+        .backgroundColor(cssColor(this.root.background))
+      }
+      .width('100%')
+
+      if (this.root.activePanel === PanelKind.KEYBOARD) {
+        ForEach([this.root.epoch], (e: number) => {
+          KeyboardPopupLayer({ model: this.root.keyboard })
+            .hitTestBehavior(HitTestMode.None)
+            .width('100%')
+            .height(this.root.totalVp)
+        }, (e: number): string => `pop${e}`)
+      }
+      CandidatePopupLayer({ bar: this.root.bar, popup: this.root.bar.popup, topInset: this.root.popupMarginVp })
     }
     .width('100%')
     .height('100%')
-    .padding({ top: PANEL_PADDING, bottom: PANEL_PADDING, left: 2, right: 2 })
-    .backgroundColor($r('app.color.keyboard_bg'))
+    .backgroundColor(Color.Transparent)
   }
 }
