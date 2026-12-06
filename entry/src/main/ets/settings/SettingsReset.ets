@@ -1,0 +1,117 @@
+// 「恢复默认设置」的两档（设置页「高级」）（移植自安卓 settings/SettingsReset.kt）。
+// 词库、方案覆盖（schema_overrides/）、扩展词库开关（也在方案覆盖里）、导入的方案都不在这两个文件里，
+// 天然不动。
+//
+// - 键盘设置：K 侧 `<用户根>/mobile/keyboard.toml` 里的 `ui.android.*`，下次弹出键盘时重读。
+// - 输入设置：核心用户层 `<用户根>/config.toml` 里的引擎配置覆盖，只留 keepsEngineKey 判定要留的键；
+//   写完发 ReloadConfig（由调用方发）。
+//
+// 文件读写经 TextFile、TOML 解析经 TomlParser 注入（同 UserConfig）。
+
+import { TextFile, TomlParser, UserConfig } from '../core/UserConfig';
+import { flattenConfig } from './ConfigSnapshot';
+
+/**
+ * 恢复输入设置时留下的引擎键。用户层 config.toml 会随同步带到电脑端，清掉共享的方案数据，
+ * 同步后电脑端的也跟着丢，所以「方案」「扩展」这类数据一律不动，只恢复纯设置：
+ * - `version`：用户文件的迁移状态锚点，删了会被当成老文件再迁移一遍
+ * - `schema.*`：当前方案、启用了哪些方案、主方案、各方案的全局基线、混输 / 快捷输入成员等，是「方案」不是「输入设置」
+ * - `extensions.*`：已装扩展及其开关
+ */
+export function keepsEngineKey(key: string): boolean {
+  return key === 'version' || key.startsWith('schema.') || key.startsWith('extensions.');
+}
+
+export function isKeyboardKey(key: string): boolean {
+  return key.startsWith('ui.android.');
+}
+
+/** 恢复键盘设置，返回清掉了几项 */
+export function resetKeyboard(userConfig: UserConfig): number {
+  return userConfig.removeIf(isKeyboardKey);
+}
+
+/**
+ * 恢复输入设置：引擎用户层只留 keepsEngineKey 判定要留的键，返回清掉了几项。文件解析不了时不动它
+ * （核心自己会备份坏文件），抛错给调用方提示。生效要另发 ReloadConfig。
+ */
+export function resetEngine(file: TextFile, parse: TomlParser): number {
+  if (!file.isFile()) {
+    return 0;
+  }
+  let flat: Map<string, Object>;
+  try {
+    flat = flattenConfig(parse(file.readText()));
+  } catch (e) {
+    throw new Error('输入设置文件有语法错误，未改动：' + (e as Error).message);
+  }
+  const kept = new Map<string, Object>();
+  flat.forEach((v: Object, k: string) => {
+    if (keepsEngineKey(k)) {
+      kept.set(k, v);
+    }
+  });
+  if (kept.size === flat.size) {
+    return 0;
+  }
+  file.writeText(renderToml(kept));
+  return flat.size - kept.size;
+}
+
+class RenderEntry {
+  name: string;
+  value: Object;
+
+  constructor(name: string, value: Object) {
+    this.name = name;
+    this.value = value;
+  }
+}
+
+function compareStr(a: string, b: string): number {
+  return a < b ? -1 : (a > b ? 1 : 0);
+}
+
+/** 点分键 → TOML 文本（根键在前，其余按节分组）。值：字符串 / 整数 / 小数 / 布尔 / 标量列表 */
+export function renderToml(values: Map<string, Object>): string {
+  const sections = new Map<string, RenderEntry[]>();
+  values.forEach((value: Object, key: string) => {
+    const dot = key.lastIndexOf('.');
+    const section = dot < 0 ? '' : key.substring(0, dot);
+    let list = sections.get(section);
+    if (list === undefined) {
+      list = [];
+      sections.set(section, list);
+    }
+    list.push(new RenderEntry(dot < 0 ? key : key.substring(dot + 1), value));
+  });
+  let sb = '';
+  for (const section of Array.from(sections.keys()).sort(compareStr)) {
+    if (section.length > 0) {
+      sb += (sb.length === 0 ? '' : '\n') + '[' + section + ']\n';
+    }
+    const entries = (sections.get(section) as RenderEntry[]).slice();
+    entries.sort((a: RenderEntry, b: RenderEntry) => compareStr(a.name, b.name));
+    for (const e of entries) {
+      sb += e.name + ' = ' + literal(e.value) + '\n';
+    }
+  }
+  return sb;
+}
+
+function literal(v: Object): string {
+  if (typeof v === 'string') {
+    return '"' + (v as string).replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\n/g, '\\n') + '"';
+  }
+  if (Array.isArray(v)) {
+    const parts: string[] = [];
+    for (const x of v as Object[]) {
+      parts.push(literal(x));
+    }
+    return '[' + parts.join(', ') + ']';
+  }
+  if (typeof v === 'boolean' || typeof v === 'number') {
+    return v.toString();
+  }
+  throw new Error('恢复设置不支持的值类型：' + typeof v);
+}
