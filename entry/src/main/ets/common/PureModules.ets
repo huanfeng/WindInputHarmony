@@ -7,6 +7,7 @@
 // 而不是 export *：后者遇到同名导出会报冲突。
 
 import './Toml';
+import '../core/DeferredSession';
 import '../keyboard/TapHit';
 import './pure/Keyboard';
 import './pure/Layout';
