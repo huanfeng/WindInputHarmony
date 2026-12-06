@@ -63,7 +63,13 @@
   `EditOp.SetComposition` 映射到前者；不支持预览文本的编辑框（`setPreviewText` 抛错）退化为只在
   编码栏显示、不写进编辑框——安卓上编码栏本就是浮层，用户体验一致。
 - **面板**：`createPanel(SOFT_KEYBOARD, FLG_FIXED)` → `setUiContent('pages/Keyboard')`；
-  面板高度由键盘页按屏宽与键行高算好后 `resize`。
+  面板高度由键盘页按屏宽与键行高算好后设定。
+- **气泡不能出面板（实测）**：安卓的长按气泡、上滑气泡、候选提示卡是 PopupWindow，能画到键盘上沿以外；
+  鸿蒙面板里 `bindPopup({ showInSubWindow: true })` 建子窗被拒（WMS：`create system window or modal
+  subwindow permission denied`），所有绘制只能在面板窗口内。对策：面板顶部多留一条透明「气泡余量」，用
+  `adjustPanelRect(FLG_FIXED, EnhancedPanelRect)`（API 15+）设 `portraitAvoidY`/`landscapeAvoidY` = 余量
+  （宿主只避让真正的键盘区）、`portraitInputRegion` = 键盘区（余量区的触摸穿透给宿主）；气泡、提示卡
+  画在面板内的覆盖层上。需把 compatibleSdkVersion 提到 15，Stage 5 实现时实机验证穿透与避让。
 - **进程与沙箱隔离（实测，2026-12-06，DevEco 模拟器 API 26）**：输入法扩展跑在独立进程
   `com.windinput.ime:inputMethod`，且有**独立的数据沙箱**——两边 `context.filesDir` 路径字符串相同
   （`/data/storage/el2/base/haps/entry/files`），内容不同：设置页写的文件扩展看不到，扩展拷出的
