@@ -3,6 +3,7 @@
     "pages/Index",
     "pages/TestPad",
     "pages/Keyboard",
+    "pages/DesktopToolbar",
     "pages/dev/KeyboardDev",
     "pages/dev/BarDev",
     "pages/dev/PanelsDev",

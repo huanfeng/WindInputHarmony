@@ -17,6 +17,7 @@ import '../../core/RecentStore';
 import '../../core/SchemaEntry';
 import '../../desktop/CandidateRenderOpts';
 import '../../desktop/DesktopCandidateLogic';
+import '../../desktop/DesktopToolbarLogic';
 import '../../keyboard/BackspaceGesture';
 import '../../keyboard/BackspaceGestureMachine';
 import '../../keyboard/CandidateText';

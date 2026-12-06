@@ -93,6 +93,9 @@ import { RpcServer } from '../ipc/RpcServer';
 import { flattenConfig } from '../settings/ConfigSnapshot';
 import { DesktopCandidateWindow } from '../desktop/DesktopCandidateWindow';
 import { DesktopMenuItem } from '../desktop/DesktopCandidateModel';
+import { DesktopToolbar } from '../desktop/DesktopToolbar';
+import { ToolbarPos, ToolbarStatus, toolbarCells, toolbarItems } from '../desktop/DesktopToolbarLogic';
+import { EngineCmds } from '../panels/EngineCmds';
 import {
   DESKTOP_DEVICE_TYPE, DesktopFrame, DesktopLook, PAGE_NEXT_TAG, PAGE_PREV_TAG, PageCandidates,
 } from '../desktop/DesktopCandidateLogic';
@@ -116,6 +119,8 @@ const SOURCE_PHYSICAL = 1;
 const UI_CANDIDATES = 0;
 const UI_HIDE = 1;
 const UI_STATUS = 2;
+/** 工具栏拖到的位置（StatePrefs，"x,y" px） */
+const TOOLBAR_POS_KEY = 'desktop_toolbar_pos';
 const UI_TOAST = 3;
 
 /** 单手模式：off / left / right；last 记着上次用的那一侧 */
@@ -287,6 +292,8 @@ export class ImeController implements ImeHub {
    */
   private desktopWindow: DesktopCandidateWindow | null = null;
   private desktopTyping: boolean = false;
+  /** 电脑形态的工具栏（STATUS_BAR 面板）；手机、平板上为 null */
+  private desktopToolbar: DesktopToolbar | null = null;
   /** 候选窗当前页首的绝对下标（鼠标点选：页内序号 + 它） */
   private desktopPageOffset: number = 0;
   /** 右键菜单针对的候选（绝对下标）；-1 = 无 */
@@ -528,6 +535,11 @@ export class ImeController implements ImeHub {
     if ((deviceInfo.deviceType ?? '') === DESKTOP_DEVICE_TYPE) {
       // 候选窗不另建面板（同时只能有一个软键盘类面板），复用软键盘面板切 FLAG_CANDIDATE
       this.desktopWindow = new DesktopCandidateWindow();
+      this.desktopToolbar = new DesktopToolbar(this.savedToolbarPos(), (p: ToolbarPos): void => {
+        if (this.statePrefs !== null) {
+          this.statePrefs.putString(TOOLBAR_POS_KEY, `${p.x},${p.y}`);
+        }
+      });
       this.delegate.on('cursorContextChange', this.onCursorCb);
     }
     this.ability.on('inputStart', this.onStartCb);
@@ -559,6 +571,10 @@ export class ImeController implements ImeHub {
       this.delegate.off('cursorContextChange', this.onCursorCb);
       this.desktopWindow.attach(null);
       this.desktopWindow = null;
+    }
+    if (this.desktopToolbar !== null) {
+      this.desktopToolbar.destroy(this.ability);
+      this.desktopToolbar = null;
     }
     this.stopClipboardWatch();
     this.root.bar.dispose();
@@ -809,6 +825,10 @@ export class ImeController implements ImeHub {
         this.desktopWindow.attach(panel);
       }
       this.checkPanelSize();
+      // 工具栏面板（STATUS_BAR）在键盘面板建好之后建：同时建只成一个
+      if (this.desktopToolbar !== null) {
+        this.desktopToolbar.create(this.ability, context);
+      }
       return panel.setUiContent('pages/Keyboard');
     }).catch((e: BusinessError) => {
       this.panelCreating = false;
@@ -1023,6 +1043,10 @@ export class ImeController implements ImeHub {
   /** 安卓 onStartInputView：键盘弹出，按最新配置刷新各视图 */
   private onStartInputView(): void {
     hilog.info(DOMAIN, TAG, 'keyboardShow');
+    if (this.desktopToolbar !== null) {
+      this.refreshDesktopConfig();
+      this.refreshToolbar();
+    }
     this.inputViewShown = true;
     this.schemeTypes.clear();
     this.refreshViewsFromConfig();
@@ -1146,6 +1170,9 @@ export class ImeController implements ImeHub {
   /** 安卓 onFinishInput：离开输入框 */
   private onFinishInput(): void {
     this.leaveDesktopTyping();
+    if (this.desktopToolbar !== null) {
+      this.desktopToolbar.hide();
+    }
     this.consumedHardKeys.clear();
     this.downHardKeys.clear();
     this.session.focusLost();
@@ -1443,6 +1470,7 @@ export class ImeController implements ImeHub {
     this.root.keyboard.chinesePunct = s.chineseMode && s.chinesePunct;
     this.root.quick.updateStatus(s);
     this.root.select.updateStatus(s);
+    this.refreshToolbar();
   }
 
   /** 会话自己发起的调用回的编辑指令 */
@@ -2883,6 +2911,7 @@ export class ImeController implements ImeHub {
     if (!w.activate()) {
       this.desktopTyping = false;
     }
+    this.refreshToolbar();
   }
 
   /** 离开输入框：面板切回软键盘，下个输入框照常弹出 */
@@ -3019,6 +3048,97 @@ export class ImeController implements ImeHub {
       return;
     }
     this.session.candidateMenuRun(index, action);
+  }
+
+  // ── 电脑形态工具栏 ─────────────────────────────────────────────
+
+  private savedToolbarPos(): ToolbarPos | null {
+    const raw = this.statePrefs === null ? null : this.statePrefs.getString(TOOLBAR_POS_KEY);
+    if (raw === null) {
+      return null;
+    }
+    const parts = raw.split(',');
+    const x = Number(parts[0]);
+    const y = Number(parts.length > 1 ? parts[1] : '');
+    return Number.isFinite(x) && Number.isFinite(y) ? { x: x, y: y } : null;
+  }
+
+  /** 按配置与输入状态刷新工具栏（电脑版 ui.toolbar.visible / items）；关着或没在输入框里就收起 */
+  private refreshToolbar(): void {
+    const t = this.desktopToolbar;
+    if (t === null) {
+      return;
+    }
+    const visible = this.desktopCfg.get('ui.toolbar.visible');
+    if (visible === false || !this.editor.connected) {
+      t.hide();
+      return;
+    }
+    const raw = this.desktopCfg.get('ui.toolbar.items');
+    const cfg: string[] = Array.isArray(raw) ? (raw as Object[]).map((o: Object): string => `${o}`) : [];
+    const st = new ToolbarStatus();
+    const s = this.lastStatus;
+    if (s !== null) {
+      st.chineseMode = s.chineseMode;
+      st.latinInput = s.latinInput;
+      st.iconLabel = s.iconLabel;
+      st.fullWidth = s.fullWidth;
+      st.chinesePunct = s.chinesePunct;
+      st.s2tEnabled = s.s2tEnabled;
+    }
+    const softShown = !this.desktopTyping && this.inputViewShown;
+    t.show(toolbarCells(toolbarItems(cfg), st, softShown), this.desktopLook().dark);
+  }
+
+  /** 点工具栏的格：同电脑版各格的左键动作 */
+  onToolbarClick(key: string): void {
+    if (key === 'mode') {
+      this.toggleLanguage();
+    } else if (key === 'punct') {
+      this.session.runCommand(EngineCmds.togglePunct());
+    } else if (key === 'full_width') {
+      this.session.runCommand(EngineCmds.toggleWidth());
+    } else if (key === 's2t') {
+      this.session.runCommand(EngineCmds.toggleS2t());
+    } else if (key === 'soft_keyboard') {
+      this.toggleSoftKeyboard();
+    } else if (key === 'settings') {
+      this.openSettings(null, null, null);
+    }
+    this.refreshToolbar();
+  }
+
+  /** 软键盘格：实体键盘打字中 → 切回软键盘弹出；软键盘开着 → 收起 */
+  private toggleSoftKeyboard(): void {
+    const panel = this.panel;
+    if (panel === null) {
+      return;
+    }
+    if (this.desktopTyping) {
+      this.leaveDesktopTyping();
+      panel.show().catch((e: BusinessError) => {
+        hilog.warn(DOMAIN, TAG, '弹出软键盘失败：%{public}d %{public}s', e.code, e.message);
+      });
+    } else if (this.inputViewShown) {
+      panel.hide().catch((e: BusinessError) => {
+        hilog.warn(DOMAIN, TAG, '收起软键盘失败：%{public}d %{public}s', e.code, e.message);
+      });
+    }
+  }
+
+  /** 拖工具栏：phase 0 开始 / 1 移动（相对起点的位移 px）/ 2 松手 */
+  onToolbarDrag(phase: number, dx: number, dy: number): void {
+    const t = this.desktopToolbar;
+    if (t === null) {
+      return;
+    }
+    if (phase === 0) {
+      t.dragBegin();
+    } else if (phase === 1) {
+      t.dragMove(dx, dy);
+    } else {
+      t.dragEnd();
+    }
   }
 
   /** 鼠标在候选窗上移动（位图 px；离开传负数）：悬停高亮 */
