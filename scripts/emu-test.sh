@@ -14,7 +14,10 @@
 # · 点键 = uitest uiInput click；键盘是 Canvas 自绘，坐标由布局比例 + 面板位置算出（与安卓同一套权重）
 # · 多条设备命令合并成一次 hdc shell（一次 hdc 是一次 ssh，慢）：dev() 攒、flush() 发，读取前自动 flush
 # · 长按 + 横移 = uitest drag（先按住再移）；滑动 = uitest swipe。没有「按下 / 移动 / 抬起」分步注入的办法，
-#   多段路径手势（上滑后左移、左滑又回起点…）只能近似或标 SKIP
+#   多段路径手势（上滑后左移、左滑又回起点…）只能近似或标 SKIP（[48d]：uinput 手写笔的每段 -m 都是自成一次的完整手势，实测）
+# · 改输入法沙箱里的配置 / 读文件：宿主页 InputDev 的命令通道（run_cmd / kb_cmd / read_file，见 InputDev.ets 文件头与 docs/e2e.md）
+# · 读界面：uitest dumpLayout（ui_dump / ui_find / ui_tap / ui_has / cand_texts / ui_bg）——设置页与面板格子、键、候选都是 ArkUI 节点
+# · 设置页 / 文件选择器 / 横屏等要换页的分组：settings_start、back_to_pad（重起进程，见 docs/e2e.md 坑 14）
 set -uo pipefail
 
 ONLY=""; LIST=0; SKIP_INSTALL=0
@@ -186,7 +189,7 @@ def walk(n):
     a = n["attributes"]
     if a.get("pagePath") == "pages/dev/InputDev" or True:
         i = a.get("id", ""); b = a.get("bounds", "")
-        if i in ("single","multi","password","number","sentence","search","clear","fill","probe","cfgon","cfgoff","wubi") and b:
+        if i in ("single","multi","password","number","sentence","search","clear","fill","probe","cfgon","cfgoff","wubi","cmd") and b:
             x1,y1,x2,y2 = [int(v) for v in b.replace("][",",").strip("[]").split(",")]
             print(i, (x1+x2)//2, (y1+y2)//2)
     for c in n.get("children", []): walk(c)
@@ -306,6 +309,223 @@ wait_english() {
     done
 }
 
+# ── 通用测试命令通道（InputDev 的 cmd 框，见 pages/dev/InputDev.ets 文件头）──────────────────
+# 输入法沙箱 hdc shell 读写不了，配置经「inputText 灌 cmd 框 → 点 run → 设置 App ↔ 输入法 RPC」改。
+# 命令之间逗号隔开、参数里不出现空格 / 引号 / 管道符（远端是 Windows cmd shell，设备上又是 sh），载荷用 base64；值里的「~」在设备侧换成「,」。
+CMD_N=0
+run_cmd() {   # 命令串 [等待秒数，默认 30]：执行并等到「cmd done」；返回时键盘已被回车提交收起
+    local i last; flush
+    hd "hilog -r" >/dev/null
+    tap_xy "${WX[cmd]}" "${WY[cmd]}" 0.8
+    dev "uitest uiInput inputText ${WX[cmd]} ${WY[cmd]} $1"; dsleep "$(awk -v n="${#1}" 'BEGIN{ printf "%.1f", 0.8 + n * 0.055 }')"
+    key_event 2054
+    flush
+    for ((i = 0; i < ${2:-30}; i++)); do
+        last="$(hd "hilog -x -T WindDev" | grep -E 'InputDev cmd done' | tail -1)"
+        [[ -n "$last" ]] && return 0
+        sleep 1
+    done
+    echo "  ${R}命令通道超时：$1${N}" >&2
+    return 1
+}
+b64() { printf '%s' "$1" | base64 -w0; }
+kb_cmd() { run_cmd "$1"; kb_reshow; }   # 写 keyboard.toml 的命令：键盘项在输入法下次弹键盘时才重读
+# 让输入法重读 keyboard.toml：run_cmd 的回车提交已经把键盘收了（再按 Back 会退出宿主页），点测试框重新弹出即可
+kb_reshow() { tap_field "$PAD"; dsleep 1.5; flush; }
+# 读输入法沙箱里的文件：行 `InputDev fread={"text":"…","stat":{…}}` → 文本
+read_file() {   # 根/路径
+    run_cmd "fread:$1" >/dev/null
+    hd "hilog -x -T WindDev" | grep 'InputDev fread=' | tail -1 | sed -E 's/.*InputDev fread=//' | python3 -I -c '
+import sys, json
+t = sys.stdin.read().strip()
+try:
+    d = json.loads(t)
+    sys.stdout.write(d["text"] if d["stat"]["exists"] else "")
+except Exception:
+    pass
+'
+}
+
+# ── 读界面节点（uitest dumpLayout）：设置页是 ArkUI 原生控件，文字 / id 都在；面板有 accessibilityText 的也在 ──
+UIF="$(mktemp "${TMPDIR:-/tmp}/emu-ui.XXXXXX")"
+trap 'hd "power-shell timeout -r" >/dev/null 2>&1; rm -f "$PENDF" "$UIF"' EXIT
+ui_dump() { hd "uitest dumpLayout -p /data/local/tmp/wl.json >/dev/null; cat /data/local/tmp/wl.json" > "$UIF"; }
+# 节点中心：ui_find <text|textc|desc|descc|id|idc> <值> → "cx cy x1 y1 x2 y2"（c 结尾 = 子串；只取有面积、在屏内的，多个取最靠前）
+ui_find() {
+    python3 -I -c '
+import sys, json
+import os
+SW, SH = int(os.environ.get("UI_W", "1280")), int(os.environ.get("UI_H", "2832"))
+kind, val = sys.argv[1], sys.argv[2]
+ymin = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] else -1
+ymax = int(sys.argv[5]) if len(sys.argv) > 5 and sys.argv[5] else 99999
+t = open(sys.argv[3], encoding="utf-8").read()
+try:
+    d = json.loads(t[t.index("{"):])
+except Exception:
+    sys.exit(0)
+hit = []
+def walk(n):
+    a = n.get("attributes", {})
+    b = a.get("bounds", "")
+    try:
+        x1, y1, x2, y2 = [int(v) for v in b.replace("][", ",").strip("[]").split(",")]
+    except Exception:
+        x1 = y1 = x2 = y2 = 0
+    f = {"text": a.get("text", ""), "desc": a.get("description", ""), "id": a.get("id", "")}
+    sub = kind in ("textc", "descc", "idc")
+    k = kind[:-1] if sub else kind
+    v = f.get(k, "")
+    ok = (val in v) if sub else (v == val)
+    if ok and x2 > x1 and y2 > y1 and x2 > 0 and y2 > 0 and x1 < SW and y1 < SH and ymin <= (y1 + y2) // 2 <= ymax:
+        hit.append((x1, y1, x2, y2))
+    for c in n.get("children", []): walk(c)
+walk(d)
+if hit:
+    x1, y1, x2, y2 = hit[0]
+    print((x1 + x2) // 2, (y1 + y2) // 2, x1, y1, x2, y2)
+' "$1" "$2" "$UIF" "${3:-}" "${4:-}"
+}
+# 点节点（最多等 ~5 秒界面稳定）：ui_tap text 恢复默认 → 成功 0，找不到 1
+ui_tap() {
+    local i r
+    for ((i = 0; i < 7; i++)); do
+        ui_dump; r="$(ui_find "$1" "$2")"
+        if [[ -n "$r" ]]; then
+            set -- $r; tap_xy "$1" "$2" "${UI_WAIT:-1}"; flush; return 0
+        fi
+        sleep 0.7
+    done
+    echo "  ${D_}找不到节点 $1=$2${N}" >&2
+    return 1
+}
+ui_tap_once() {   # 点节点，只读一次界面（可选的弹框用：有就点、没有就算了）
+    local r; ui_dump; r="$(ui_find "$1" "$2")"
+    [[ -n "$r" ]] || return 1
+    set -- $r; tap_xy "$1" "$2" 1; flush
+}
+ui_has() {   # 界面上有没有 → yes / no（等界面稳定，最多约 5 秒）
+    local i
+    for ((i = 0; i < 7; i++)); do
+        ui_dump
+        [[ -n "$(ui_find "$1" "$2")" ]] && { echo yes; return; }
+        sleep 0.7
+    done
+    echo no
+}
+# 一个条带（纵坐标范围）里的全部文字，按从左到右（候选条、面板标题行等）
+ui_band_texts() {   # ymin ymax
+    python3 -I -c '
+import sys, json
+ymin, ymax = int(sys.argv[1]), int(sys.argv[2])
+t = open(sys.argv[3], encoding="utf-8").read()
+try: d = json.loads(t[t.index("{"):])
+except Exception: sys.exit(0)
+out = []
+def walk(n):
+    a = n.get("attributes", {})
+    if a.get("type") == "Text" and a.get("text") and a.get("id", "") == "":
+        try: x1, y1, x2, y2 = [int(v) for v in a["bounds"].replace("][", ",").strip("[]").split(",")]
+        except Exception: x1 = y1 = x2 = y2 = -1
+        if ymin <= (y1 + y2) // 2 <= ymax and x2 > x1: out.append((x1, a["text"]))
+    for c in n.get("children", []): walk(c)
+walk(d)
+for x, tx in sorted(out): print(tx)
+' "$1" "$2" "$UIF"
+}
+# 候选条（条区候选行）里的候选，从左到右一行一个（读 dumpLayout 的虚拟节点，比按坐标估算准）
+cand_texts() { ui_dump; ui_band_texts $(( BARY - MAINROW / 2 + 10 )) $(( BARY + MAINROW / 2 - 10 )); }
+# 点候选条里文字为 $1 的候选
+tap_cand_text() { ui_dump; local r; r="$(ui_find text "$1" $(( BARY - MAINROW / 2 )) $(( BARY + MAINROW / 2 )))"; [[ -n "$r" ]] || return 1; set -- $r; tap_xy "$1" "$2" 0.6; flush; }
+# 文字所在的面板格（最小的有底色的容器）的底色；选中 / 当前态靠它区分
+ui_bg() {
+    python3 -I -c '
+import sys, json
+val = sys.argv[1]
+t = open(sys.argv[2], encoding="utf-8").read()
+try: d = json.loads(t[t.index("{"):])
+except Exception: sys.exit(0)
+nodes = []
+def walk(n):
+    a = n.get("attributes", {})
+    try: x1, y1, x2, y2 = [int(v) for v in a["bounds"].replace("][", ",").strip("[]").split(",")]
+    except Exception: x1 = y1 = x2 = y2 = 0
+    nodes.append((x1, y1, x2, y2, a.get("backgroundColor", ""), a.get("text", ""), a.get("type", "")))
+    for c in n.get("children", []): walk(c)
+walk(d)
+tx = [n for n in nodes if n[5] == val and n[6] == "Text" and n[2] > n[0] and n[1] > 1500]
+if not tx: sys.exit(0)
+x1, y1, x2, y2 = tx[0][:4]
+best = None
+for n in nodes:
+    if n[4] not in ("", "#00000000") and n[0] <= x1 and n[1] <= y1 and n[2] >= x2 and n[3] >= y2:
+        if best is None or (n[2] - n[0]) * (n[3] - n[1]) < (best[2] - best[0]) * (best[3] - best[1]): best = n
+print(best[4] if best else "")
+' "$1" "$UIF"
+}
+ui_has_scroll() {   # 界面上有没有（找不到就往下翻，最多 4 屏）→ yes / no
+    local i
+    for ((i = 0; i < 5; i++)); do
+        ui_dump
+        [[ -n "$(ui_find "$1" "$2")" ]] && { echo yes; return; }
+        ui_scroll
+    done
+    echo no
+}
+ui_has_now() { [[ -n "$(ui_find "$1" "$2")" ]] && echo yes || echo no; }   # 用刚 dump 的，不等
+ui_all_texts() {   # 当前 dump 里全部文字（一行一个），断言「没有某段话」用
+    python3 -I -c '
+import sys, json
+t = open(sys.argv[1], encoding="utf-8").read()
+try: d = json.loads(t[t.index("{"):])
+except Exception: sys.exit(0)
+def walk(n):
+    a = n.get("attributes", {})
+    for k in ("text", "description"):
+        if a.get(k): print(a[k])
+    for c in n.get("children", []): walk(c)
+walk(d)
+' "$UIF"
+}
+# 设置 App 与 InputDev 都是 EntryAbility 的页面，onNewWant 不换页：切页必须重起进程（force-stop 整个包，输入法随之重启，
+# 要重新启用 + 切到清风，否则设置页连不上输入法进程）。page [sub] [detail]
+settings_start() {
+    hd "aa force-stop $PKG; ime -e $PKG -f; ime -s $PKG" >/dev/null
+    sleep 1.5
+    local a=""
+    [[ -n "${1:-}" ]] && a="--ps settings_page $1"
+    [[ -n "${2:-}" ]] && a+=" --ps settings_sub $2"
+    [[ -n "${3:-}" ]] && a+=" --ps settings_detail $3"
+    hd "aa start -a EntryAbility -b $PKG $a" >/dev/null
+    sleep 4
+}
+# 把本机文件放到设备的「下载」目录（文件选择器里看得到）：先 scp 到 Windows 机，再 hdc file send
+DOC_DIR=/storage/media/100/local/files/Docs/Download
+push_doc() {
+    local name; name="$(basename "$1")"
+    ssh "$WIND_HDC_SSH" "if not exist C:\\tmp\\wind mkdir C:\\tmp\\wind" >/dev/null 2>&1
+    scp -q "$1" "$WIND_HDC_SSH:C:/tmp/wind/$name" || return 1
+    "$HDC" file send "C:\\tmp\\wind\\$name" "$DOC_DIR/$name" >/dev/null 2>&1
+}
+rm_doc() { hd "rm -f $DOC_DIR/$1" >/dev/null; }
+# 设置页往下翻一屏
+ui_scroll() { swipe_xy 640 2300 640 900 1500 0.8; flush; }
+# 点节点；找不到就往下翻（最多 $3 屏，默认 6）再找：ui_tap_scroll <text|id|…> <值> [屏数]
+ui_tap_scroll() {
+    local i r k="$1" v="$2" n="${3:-6}"
+    for ((i = 0; i <= n; i++)); do
+        ui_dump; r="$(ui_find "$k" "$v" 250 2700)"
+        if [[ -n "$r" ]]; then set -- $r; tap_xy "$1" "$2" 1; flush; return 0; fi
+        ui_scroll
+    done
+    echo "  ${D_}翻了 $n 屏也没找到 $k=$v${N}" >&2
+    return 1
+}
+# 设置页点返回（系统返回键）
+ui_back() { dev "uitest uiInput keyEvent Back"; dsleep 1; flush; }
+# 回到宿主页并重新弹键盘
+back_to_pad() { restart_pad; }
+
 # ── 手势 ─────────────────────────────────────────────────────────────
 # swipe 速度单位 px/s（实测 ≥3000 时耗时随之变短；800px：3000→0.6s、40000→0.2s），可用来控制滑动快慢
 swipe_xy() { dev "uitest uiInput swipe $1 $2 $3 $4 ${5:-1200}"; dsleep "${6:-0.8}"; }
@@ -389,6 +609,18 @@ three_chars_cursor_mid() {
     key_event $PHY_LEFT; dsleep 0.3
     pad3="$(get_pad_text)"
 }
+
+# 标点态（中 / 英标点）持久、且切中英再切回会回到记着的那个：别的会话或上一轮中断留下英文标点，[4][21][23][25][37] 会整片失败——
+# 逗号出半角就经快捷面板拨回中文标点（[21e] 的中英往返之后再调一次）
+ensure_cn_punct() {
+    reset_pad; tap_key COMMA
+    if [[ "$(get_pad_text)" == "," ]]; then
+        echo "  ${D_}逗号出半角：标点态是英文标点，经快捷面板拨回中文标点${N}"
+        settle_bar; tb_tap 0; sleep 0.8; ui_tap text 中文标点; panel_back
+    fi
+    reset_pad
+}
+ensure_cn_punct
 
 section "[1] 五笔组合上屏：aa + 空格"
 reset_pad
@@ -499,6 +731,8 @@ check "英文 m 上滑是 /" "/" "$(get_pad_text)"
 reset_pad; tap_key LANG; sleep 3
 [[ -n "$(wait_chinese)" ]] || die "收尾切回中文失败"
 reset_pad
+
+ensure_cn_punct
 
 section "[5] 候选点选"
 reset_pad
@@ -801,6 +1035,7 @@ full123; tap_cell 0 "${SYM_W[0]}" 0; leave123
 check_match "收起后数字原样上屏" '^[\x{4e00}-\x{9fa5}]1$' "$(get_pad_text)"
 
 section "[37] 逗号、句号各占一键；五笔 emoj 出表情"
+ensure_cn_punct
 reset_pad
 tap_keys COMMA PERIOD
 check "逗号键与句号键" "，。" "$(get_pad_text)"
@@ -856,7 +1091,7 @@ bs_gesture "0,-22"
 check "未过阈值不删" "$pad3" "$(get_pad_text)"
 reset_pad
 
-skip_section "[48d] 左滑扩选后滑回起点，不抬手一气呵成上滑删光标前" "需要「左滑 → 回起点 → 上滑」三段不抬手路径；uitest 只有单段 swipe，无分步注入，做不出"
+skip_section "[48d] 左滑扩选后滑回起点，不抬手一气呵成上滑删光标前" "做不出：uitest 只有单段直线手势；uinput 没有触摸屏选项（-K 键盘 / -M 鼠标 / -P 触控板 / -S 手写笔），手写笔的 -m 每段都是自成一次的「按下 → 移动 → 抬起」（实测路径 (0,0)→(-40,0)→(0,0) 抬手，第一段就已经把选区删了，得到「式」而不是不删），-d / -u 又只能在同一条命令里与 -m 同用、不能把几段 -m 串成不抬手的一次触摸"
 
 section "[48e] 左滑扩选抬手删选区；符号页退格同样支持上滑"
 three_chars_cursor_mid
@@ -873,6 +1108,13 @@ check "符号页退格上滑：只删光标前" "${pad2:1:1}" "$(get_pad_text)"
 reset_pad
 
 source "$ROOT/scripts/emu-cases/backspace-undo.sh"
+source "$ROOT/scripts/emu-cases/config-cases.sh"
+source "$ROOT/scripts/emu-cases/panel-cases.sh"
+source "$ROOT/scripts/emu-cases/quick-input.sh"
+source "$ROOT/scripts/emu-cases/toolbar-edit.sh"
+source "$ROOT/scripts/emu-cases/schema-settings.sh"
+source "$ROOT/scripts/emu-cases/schema-import.sh"
+source "$ROOT/scripts/emu-cases/settings-pages.sh"
 source "$ROOT/scripts/emu-cases/keyboard-select.sh"
 source "$ROOT/scripts/emu-cases/misc.sh"
 
@@ -882,10 +1124,11 @@ reset_pad
 tap_keys a a SPACE
 check_match "收尾仍是中文方案（五笔 aa 出汉字）" "$CN" "$(get_pad_text)"
 reset_pad
-# 删掉测试配置（出厂默认回来：九宫先、候选带编码灰字）
-dev "uitest uiInput keyEvent Back"; dsleep 1
-tap_xy "${WX[cfgoff]}" "${WY[cfgoff]}" 2
-flush
+# 删掉测试配置（出厂默认回来：九宫先、候选带编码灰字）。别的任务留下的残留（数字键盘符号「§」、皮肤偏好）一并清掉：
+# 先把残留打出来留证，再删 keyboard.toml 与 skin_prefs.toml，最后读回确认
+echo "  ${D_}收尾前：keyboard.toml = $(read_file mobile/keyboard.toml | tr '\n' ' ' | cut -c1-160)；skin_prefs.toml = $(read_file mobile/skin_prefs.toml | tr '\n' ' ' | cut -c1-120)${N}"
+run_cmd "kbdel,fdel:mobile/skin_prefs.toml" 40
+check "收尾：键盘配置与皮肤偏好已清回出厂（读回为空）" "|" "$(read_file mobile/keyboard.toml)|$(read_file mobile/skin_prefs.toml)"
 
 section_end
 echo

@@ -28,6 +28,29 @@ scripts/emu-test.sh --skip-install --only 21,5-13,48c   # 只跑选中分组（�
 | 工具栏 | 第 i 个图标中心 x = (10 + 49·i + 24.5)·3.5；快捷面板是 4 列 × 3 行，编辑面板 4 列 × 3 行 + 底行撤销 / 重做 |
 | 命令合并 | `dev` 把设备命令攒进临时文件，`flush` 合并成**一次** `hdc shell`；任何读取（`get_pad_text` / `hd`）前自动 flush |
 
+## 测试命令通道与界面读取（补 SKIP 分组用）
+
+**写输入法沙箱里的配置**（`run_cmd` / `kb_cmd`，`pages/dev/InputDev` 的 cmd 框）：`hdc shell` 进不了两个沙箱，公共事件
+（`cem publish`）对本页订阅实测收不到，`/data/local/tmp` 与 `hdc file send` 往 app 沙箱写都被 SELinux 拒绝；唯一通的是
+`uitest uiInput inputText` 往页面里的框灌字。cmd 框类型是 **NEW_PASSWORD**——输入法对它直出字符，普通框 / 关了软键盘的框
+都会被输入法转成汉字（实测 `kb:` 变成「种子：工=…」），灌完按回车（`keyEvent 2054`）触发 `onSubmit` 执行，提交同时收起键盘。
+命令（逗号隔开，参数里不要出现空格 / 引号 / `|`，值里的 `~` 在设备侧换成 `,`，载荷用 base64；全部见 InputDev.ets 文件头）：
+
+| 命令 | 作用 |
+| --- | --- |
+| `kb:键=值` / `kbs:节:键=值` / `kbdrop:键` / `kbreset` / `kbdel` | 改 `mobile/keyboard.toml`（`[ui.android]` 基线 = `candidate_comment=false` + `number_page="full"`）。键盘项在输入法下次弹键盘时重读，`kb_cmd` = 命令 + 点测试框重新弹出 |
+| `cfg:点分键=值` / `cfgs:点分键=<b64>` / `cfglist:点分键=a~b` | 核心配置（configSet + ReloadConfig，即时生效） |
+| `f64:根/路径=<b64>` / `fdel:根/路径` / `fread:根/路径` | 写 / 删 / 读输入法沙箱文件（根：user / mobile / local / tmp）；`read_file 根/路径` 取读回的文本 |
+| `schema:id` / `rpc:方法:<b64 JSON>` | 切方案 / 通用 RPC |
+
+**读界面**（`ui_dump` → `ui_find` / `ui_tap` / `ui_has` / `cand_texts` / `ui_bg`）：`uitest dumpLayout` 在键盘显示时**能读到输入法窗口里的
+ArkUI 节点**——键、左列符号、候选、面板格子标签都是 `Text` 节点（`text` = 读屏名），面板底色在 `backgroundColor`
+（当前方案 / 开关选中靠底色认）。`accessibilityText` 不进 `description`。设置页的 `id` 与文字都在，按钮 / 行按 id 或文字点。
+候选条里的候选读 `cand_texts`，比按宽度估坐标准。
+
+**设置页 / 宿主页切换**：两个页面都是 EntryAbility 的 `loadContent`，`aa start` 只有进程新起时才换页，所以 `settings_start`
+（force-stop 整个包 + `ime -e/-s` + `aa start --ps settings_page …`）与 `back_to_pad`（= `restart_pad`）要成对用。
+
 ## 手势能力（uitest）
 
 | 要做的 | 用什么 | 备注 |
@@ -37,6 +60,8 @@ scripts/emu-test.sh --skip-install --only 21,5-13,48c   # 只跑选中分组（�
 | 长按弹气泡 + 横移选择 | `uitest uiInput drag x1 y1 x2 y2 速度` | 先按住再移动，等价安卓「DOWN → 等气泡 → MOVE → UP」 |
 | 上滑 / 下滑 / 左滑 | `uitest uiInput swipe x1 y1 x2 y2 速度` | **速度参数有效**（px/s，实测 ≥3000 时 800px 约 0.6s，40000 约 0.2s）；低速（200/600）耗时 1.3s 以上 |
 | 物理键 | `uitest uiInput keyEvent <KeyCode>`；组合键同一条里写多个键码 | A=2017…Z=2042、空格 2050、回车 2054、退格 2055、方向左 2014、`Back` |
+| 长时间按住 | `swipe` 低速：速度下限 200 px/s，1100 px 的横滑约 8 秒；在后台起这条 hdc 命令，期间读界面 | 联想 5 秒不收（[92]） |
+| 长按中英键竖排菜单选项 | 先 `longClick` 读键盘打的 `WindMenu` 日志（标签@行中线 y，窗口 vp），再 `drag` 从中英键滑到那一项 | 面板窗口顶 = `panel_top`（px） |
 | 多段路径（上滑后左移、左滑又回起点） | **做不到** | `uinput -S`（手写笔）的 `-d` / `-m` / `-u` 不能跨进程拼成一次触摸（`-m` 自成一次完整手势）。多段用例用单段终点近似，或标 SKIP |
 
 ## 鸿蒙特有的坑
@@ -53,7 +78,7 @@ scripts/emu-test.sh --skip-install --only 21,5-13,48c   # 只跑选中分组（�
    `wubi86`（`core.runCommand` 选方案）。开跑时 `setup_baseline` 先点一下输入框拉起输入法进程，Back 收键盘露出按钮再点，
    [14] 收尾点 `cfg-off`。**不能直接读回**：活跃方案靠 [0] / [14] 的「aa 出汉字」行为探针守。
    不改配置的出厂默认是「123 → 九宫数字」，全键盘 123 层要从九宫底行左下「123」进（`full123`），那里的「返回」直接回字母层（`leave123`）。
-   改其它配置（简入繁出、联想开关、keymap.toml 推文件…）的分组同理可经 RPC 写，暂未移植。
+   改其它配置（简入繁出、联想开关、keymap.toml 推文件…）的分组经 InputDev 的通用命令通道写，见上面「测试命令通道与界面读取」。
 4. **`aa force-stop` 整个包会让系统输入法回落。** 重启后必须 `ime -e com.windinput.ime -f; ime -s com.windinput.ime`
    （`restart_pad` 已做），再 `aa start … InputDev`、重新 `load_widgets`。
 5. **屏幕会息屏**（实测整轮中途黑屏，点击全落空、读框读到旧值）：开跑前 `power-shell wakeup; power-shell timeout -o 3600000`，
@@ -65,11 +90,16 @@ scripts/emu-test.sh --skip-install --only 21,5-13,48c   # 只跑选中分组（�
    清空是程序改文本，输入法侧靠 `onUpdateSelection` 作废组合 / 联想；上一组留下的层（123 / 九宫格）和语言模式
    不会被它复位——收尾要自己切回，同安卓。
 9. **异步上屏。** 一次按键的结果可能在 0.3–0.7s 后才进框；`get_pad_text` 先在设备上 `sleep 0.6` 再读 hilog。
-10. **没有无障碍节点。** 键、候选、面板格子是 Canvas 自绘，`dumpLayout` 里看不到（安卓 `uiautomator --windows` 能看到
-   虚拟节点）。凡安卓靠「按文字 / 描述找节点」的断言（[42] 无障碍、[69] 面板标题、[74] 格子顺序…）鸿蒙只能按坐标点、
-   用功能结果间接断言，或标 SKIP。
+10. **键、候选、面板格子在 dumpLayout 里是 `Text` 节点**（键盘 / 候选条的虚拟节点另一任务已加，面板格子本来就是 ArkUI 组件），按文字找，
+   不再只能按坐标点；但 `accessibilityText` 不进 `description`，「当前方案 / 选中」靠 `backgroundColor` 区分（`ui_bg`）。
+   工具栏图标、编辑工具栏的预览槽 / 徽章仍没有文字描述，按版面关系换算（见 emu-cases/toolbar-edit.sh 文件头）。
 11. **密码框不归第三方输入法。** `InputType.Password` 的框由系统安全键盘接管（hilog 只有 `com.huawei.hmos.inputmethod`，截屏全黑），
    [29] 标 SKIP。
 12. **uitest keyEvent 注入的按键 `unicodeChar` 为 0。** 输入法按键码兜底推字符（HardwareKeys.usLayoutChar），[44] 才进得了引擎。
 13. **宿主清空不一定有任何回调。** 编码不写进宿主（默认不开内联）时，清空前后文本、光标都没变，selectionChange / textChange 都不来；
    靠 `reset_pad` 的「再点一下输入框」（键盘已显示又来 keyboardShow，对应安卓 onViewClicked）作废组合。
+14. **`aa start` 不会给已在运行的 EntryAbility 换页。** `onNewWant` 只记 page 参数、不重新 `loadContent`；设置页 ↔ 宿主页切换必须先 `aa force-stop`（输入法进程随之重启，要重新 `ime -e/-s`）。
+15. **宿主页没有键盘时按 Back 会退出宿主页**（回到上一个应用）。`run_cmd` 的回车提交已经把键盘收了，之后点测试框重新弹出，不要再按 Back。
+16. **hdc shell 的命令串里不能有换行**（Windows cmd 只执行第一行），设备上的 sh 又会把参数里的 `|` 当管道：给 `inputText` 的命令串用 `~` 代 `,`。
+17. **宿主页聚焦键盘遮挡区里的框会把整页往上顶**，之后所有按钮坐标都变：cmd 框放在 clear 之上、键盘顶之上。
+18. **系统面板里的候选 / 键节点读不到「当前」态**：靠 `backgroundColor` 区分。
