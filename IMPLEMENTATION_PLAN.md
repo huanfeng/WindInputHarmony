@@ -34,7 +34,7 @@ host 上能跑 ArkTS 纯逻辑单测；鸿蒙版 emu-test 骨架
 - 核心在后台构造（不阻塞面板首帧）；未就绪按键直通、忙时切方案排队、补设项生效、核心异常兜底并提示一次
 - `userRoot/mobile/keyboard.toml` 读写 `ui.android.*`，键名与默认值同安卓
 - `pnpm test`（vitest）能跑 `.ets` 纯逻辑模块；`scripts/emu-test.sh` 能按编号跑用例 [1]–[6]
-**Status**: In Progress（绑定对等进行中）
+**Status**: Complete（纯逻辑全部移植：62 个安卓单测文件对应 vitest，834 例；DeferredSession 已接入中枢）
 
 ## Stage 5: 键盘本体
 **Goal**: Canvas 自绘键盘（同安卓 KeyboardView 的命中、手势、rollover），TOML 布局三级解析与底行改写，
@@ -42,20 +42,20 @@ keymap 覆盖，退格手势与删除撤销，九宫格，数字键盘左列，�
 **Success Criteria**: parity.md K1–K9、I2–I5 行 ✅；对应安卓单测（BackspaceGestureMachine、LayoutParser、LayoutTweaks、
 Keymap*、NumberSideSymbols、T9Availability、TapHit、HardwareKeys、DeleteUndo、Skin*…）在 vitest 下通过；
 emu 用例 [1]–[33b]、[39]、[43]–[48e]、[68]–[68d]、[75]、[94]–[97] 通过
-**Status**: Not Started
+**Status**: Complete（Canvas 键区与全部手势、气泡覆盖层、振动；adjustPanelRect 顶部余量实测不拦宿主触摸；按键音为平台差异）
 
 ## Stage 6: 条区与面板
 **Goal**: 条区三态、候选栏、候选长按提示卡/菜单、工具栏钉项、快捷面板（含编辑）、键盘选择、展开候选、
 符号页、表情、剪贴板（存储 + 建议）、文本编辑面板
 **Success Criteria**: parity.md B1–B4、P1–P7 行 ✅；emu 用例 [9]、[13]、[17]、[25]、[26]、[31]–[37]、[49]–[53]、[62]–[64]、[69]–[74]、[80]–[93] 通过
-**Status**: Not Started
+**Status**: In Progress（条区与七个面板完成并接入中枢；横屏、单手、长按菜单等待 e2e 逐项点验，见 docs/hub-port-status.md）
 
 ## Stage 7: 设置 App
 **Goal**: settings_manifest.toml 驱动的设置页（同文案、同默认、同依赖），方案管理与方案表单、方案包导入、
 词库/命令短语/统计、键盘侧专属页、皮肤、关于/隐私/许可/诊断、高级与恢复默认、首页引导与试打页
 **Success Criteria**: parity.md S1–S8 行 ✅；SettingsManifest/SchemeFormValues/QuickSources/DictStatsFormat 等单测通过；
 emu 用例 [38]、[54]–[61]、[65]–[67]、[76]–[78]、[87]–[91] 通过
-**Status**: Not Started
+**Status**: In Progress（设置模型纯逻辑完成；跨进程通道实测见 architecture §3，RPC 与界面进行中）
 
 ## Stage 8: 同步与平台能力
 **Goal**: 数据同步全套（官方 / WebDAV / S3、向导、设备、冲突、OAuth 回跳），文件关联导入，备份，更新检查（按发布渠道）
