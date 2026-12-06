@@ -27,6 +27,7 @@ use wind_mobile::{
     TextSegment as CoreTextSegment,
 };
 
+pub mod desktop_candidate;
 #[cfg(target_env = "ohos")]
 mod hilog;
 #[cfg(target_env = "ohos")]

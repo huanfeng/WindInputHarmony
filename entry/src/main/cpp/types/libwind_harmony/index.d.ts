@@ -456,3 +456,37 @@ export class WindSync {
   /** 停止同步线程，幂等 */
   shutdown(): void;
 }
+
+// ── 电脑形态候选窗（鸿蒙 PC / 二合一） ──
+
+/** 宿主画字结果：位图左上角在文字盒局部坐标 (x, y)，pixels 是 getImageData 的直通 alpha RGBA */
+export interface HostGlyphs {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  pixels: Uint8ClampedArray;
+}
+
+/** 候选窗一帧：直通 alpha 的 RGBA（width × height × 4） */
+export interface DesktopCandidateFrame {
+  width: number;
+  height: number;
+  rgba: Uint8Array;
+  /** 下一次换帧时刻（毫秒，同参数 t_ms 的时间轴）；缺省 = 画面静止 */
+  nextMs?: number;
+  warnings: string[];
+}
+
+/**
+ * 电脑版候选窗渲染器（同主题编辑器的 wind-scene 管线）。measure / draw 在 render、setTheme 调用期间被同步回调，
+ * 语义同主题编辑器 js/text.js：font 是 CSS 简写（`700 16px 字族…`），单位设备像素
+ */
+export class DesktopCandidateRenderer {
+  constructor(measure: (text: string, font: string) => number[],
+    draw: (text: string, font: string, x0: number, x1: number, ink: number) => HostGlyphs);
+  /** 换主题（TOML 原文、主题目录名）；返回皮肤告警，解析失败抛错 */
+  setTheme(toml: string, id: string): string[];
+  /** 画一帧（参数 JSON：preedit / caret / candidates[{text,comment,label}] / selected / page / total_pages / vertical / scale …） */
+  render(optsJson: string): DesktopCandidateFrame;
+}

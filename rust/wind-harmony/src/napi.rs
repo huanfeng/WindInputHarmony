@@ -7,14 +7,20 @@
 //! （`preedit_caret` → `preeditCaret`）。ArkTS 侧声明手写在
 //! `entry/src/main/cpp/types/libwind_harmony/index.d.ts`，改这里必须同步改它。
 
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use napi_derive_ohos::napi;
-use napi_ohos::bindgen_prelude::{AsyncTask, Result, Unknown};
+use napi_ohos::bindgen_prelude::{
+    AsyncTask, FnArgs, FunctionRef, Result, Uint8Array, Uint8ClampedArray, Unknown,
+};
 use napi_ohos::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_ohos::{Env, Task};
 use napi_ohos::{Error, Status};
+use wind_mobile::candidate_window::canvas::Canvas;
 
+use crate::desktop_candidate::{DesktopCandidateRenderer, Glyphs};
 use crate::{
     CandidateMenuItemInfo, CandidateTooltipInfo, CandidateUpdate, CandidateWindow, ConfigField,
     ConfigValue, DailyTotalInfo, DictImportInfo, EmojiModuleInfo, EngineCommand, InputStatus,
@@ -719,5 +725,140 @@ impl JsWindSync {
     #[napi]
     pub fn shutdown(&self) {
         self.inner.shutdown();
+    }
+}
+
+// ── 电脑形态候选窗（鸿蒙 PC / 二合一） ─────────────────────────────────────────
+
+/// 宿主画字结果：位图左上角在文字盒局部坐标 `(x, y)`，`pixels` 是 `getImageData` 的直通 alpha RGBA。
+#[napi(object)]
+pub struct HostGlyphs {
+    pub x: i32,
+    pub y: i32,
+    pub w: u32,
+    pub h: u32,
+    pub pixels: Uint8ClampedArray,
+}
+
+/// 候选窗一帧：直通 alpha 的 RGBA（`width × height × 4`），可直接建 PixelMap。
+#[napi(object)]
+pub struct DesktopCandidateFrame {
+    pub width: u32,
+    pub height: u32,
+    pub rgba: Uint8Array,
+    /// 下一次换帧时刻（毫秒，同参数 `t_ms` 的时间轴）；无 = 画面静止
+    pub next_ms: Option<f64>,
+    pub warnings: Vec<String>,
+}
+
+type MeasureFn = FunctionRef<FnArgs<(String, String)>, Vec<f64>>;
+type DrawFn = FunctionRef<FnArgs<(String, String, i32, i32, u32)>, HostGlyphs>;
+
+/// 回调 ArkTS 的画布。只在 `render` / `setTheme` 调用期间、JS 线程上同步使用：调用入口先把当次的
+/// `Env` 放进来，回调时借回函数。
+struct JsCanvas {
+    measure: MeasureFn,
+    draw: DrawFn,
+    env: Rc<Cell<Option<Env>>>,
+}
+
+impl JsCanvas {
+    fn env(&self) -> std::result::Result<Env, String> {
+        self.env
+            .get()
+            .ok_or_else(|| "画布回调不在 JS 调用期间".to_string())
+    }
+}
+
+impl Canvas for JsCanvas {
+    fn measure(&self, text: &str, font: &str) -> std::result::Result<(f32, f32), String> {
+        let env = self.env()?;
+        let f = self.measure.borrow_back(&env).map_err(|e| e.to_string())?;
+        let v = f
+            .call(FnArgs::from((text.to_string(), font.to_string())))
+            .map_err(|e| e.to_string())?;
+        match v.as_slice() {
+            [w, h] => Ok((*w as f32, *h as f32)),
+            _ => Err(format!("measure 应回 [宽, 行高]，实得 {} 项", v.len())),
+        }
+    }
+
+    fn draw(
+        &self,
+        text: &str,
+        font: &str,
+        x0: i32,
+        x1: i32,
+        ink: u8,
+    ) -> std::result::Result<Glyphs, String> {
+        let env = self.env()?;
+        let f = self.draw.borrow_back(&env).map_err(|e| e.to_string())?;
+        let g = f
+            .call(FnArgs::from((
+                text.to_string(),
+                font.to_string(),
+                x0,
+                x1,
+                u32::from(ink),
+            )))
+            .map_err(|e| e.to_string())?;
+        Ok(Glyphs {
+            x: g.x,
+            y: g.y,
+            w: g.w,
+            h: g.h,
+            rgba: g.pixels.to_vec(),
+        })
+    }
+}
+
+/// 电脑版候选窗渲染器（JS 侧 `DesktopCandidateRenderer`）。逻辑见 [`crate::desktop_candidate`]。
+#[napi(js_name = "DesktopCandidateRenderer")]
+pub struct JsDesktopCandidateRenderer {
+    inner: DesktopCandidateRenderer<JsCanvas>,
+    /// 与画布共用：调用期间放当次的 `Env`
+    env: Rc<Cell<Option<Env>>>,
+}
+
+#[napi]
+impl JsDesktopCandidateRenderer {
+    /// `measure(text, font) → [宽, 行高]`；`draw(text, font, x0, x1, ink) → HostGlyphs`
+    /// （语义同主题编辑器 `js/text.js`，`font` 是 CSS 简写、单位设备像素）。
+    #[napi(constructor)]
+    pub fn new(measure: MeasureFn, draw: DrawFn) -> Self {
+        let env = Rc::new(Cell::new(None));
+        Self {
+            inner: DesktopCandidateRenderer::new(JsCanvas {
+                measure,
+                draw,
+                env: env.clone(),
+            }),
+            env,
+        }
+    }
+
+    /// 换主题（TOML 原文、主题目录名）。返回皮肤告警；解析失败抛错、主题不变。
+    #[napi]
+    pub fn set_theme(&mut self, env: Env, toml: String, id: String) -> Result<Vec<String>> {
+        self.env.set(Some(env));
+        let r = self.inner.set_theme(&toml, &id);
+        self.env.set(None);
+        r.map_err(rejected)
+    }
+
+    /// 画一帧（参数 JSON，字段同主题编辑器预览的 `RenderOpts`，全可省）。
+    #[napi]
+    pub fn render(&mut self, env: Env, opts_json: String) -> Result<DesktopCandidateFrame> {
+        self.env.set(Some(env));
+        let r = self.inner.render(&opts_json);
+        self.env.set(None);
+        let f = r.map_err(rejected)?;
+        Ok(DesktopCandidateFrame {
+            width: f.width,
+            height: f.height,
+            rgba: Uint8Array::new(f.rgba),
+            next_ms: f.next_ms,
+            warnings: f.warnings,
+        })
     }
 }

@@ -67,3 +67,18 @@ commandAsync 绑定改动审批、发布用 AGC 数据组共享目录申请）
 **Goal**: emu-test 全部用例在鸿蒙跑通；parity.md 无 ⬜；文档收尾
 **Success Criteria**: `scripts/emu-test.sh` 全绿；parity.md 每行有证据
 **Status**: In Progress（补跑跳过的 e2e 组）
+
+## Stage 10: 鸿蒙电脑（2in1）候选窗
+**Goal**: 鸿蒙 PC / 二合一接实体键盘时，像电脑版一样在光标旁弹候选窗（同一套主题、同一套排版与绘制），
+软键盘只在需要时出现。
+**做法**: 候选窗的「数据 → 像素」整条复用电脑版 `wind-scene`（经主题编辑器那条 `wind-scene-wasm::Preview`：
+主题文本 + 候选 → RGBA），文字量宽与画字回调宿主画布（ArkTS `OffscreenCanvas`，与编辑器的浏览器 Canvas 同一
+接口）。核心侧 `wind-mobile` 加可选 feature 透出它（安卓不开、电脑端不受影响）。面板用 `PanelFlag.FLAG_CANDIDATE`
+（显隐由输入法自己管），位置跟 `cursorContextChange` 走。
+**分步**:
+1. 可行性：wind-mobile feature + 绑定层渲染器 + ArkTS 画布回调，dev 页把默认主题画成 PixelMap（PC 模拟器截图）
+2. 输入法接入：2in1 上建候选窗面板，组字 / 候选变化时重画、跟随光标、无组字时隐藏；实体键盘输入时收起软键盘
+3. 主题与选项：打包电脑版主题（data/themes），候选窗主题 / 横竖排 / 字号走电脑版同名配置；设置页在 2in1 上露出
+4. 鼠标点选候选、翻页按钮（wind-scene 的命中区域）
+**Success Criteria**: PC 模拟器上实体键盘打字，光标旁出现与电脑版同主题的候选窗，数字键选词、翻页正常；手机不受影响
+**Status**: In Progress

@@ -14,3 +14,11 @@ unimplemented = "deny"
 
 [profile.release]
 strip = "debuginfo"
+
+# 与主仓 workspace 同一套 dev 优化：候选窗渲染（wind-scene）解析主题、逐像素绘制在未优化时
+# 栈帧膨胀，单测线程（2 MB 栈）会栈溢出；也让 host 测试跑得动。
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
