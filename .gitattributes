@@ -1,7 +1,6 @@
 * text=auto
 *.png binary
 *.so binary
-# 词库 yaml 须字节级原样分发（GPL verbatim），禁止行尾归一化
-*.dict.yaml -text
-# 出厂数据表同理：内容指纹判缓存有效，行尾一变就整库重编
-entry/src/main/resources/rawfile/data/**/*.txt -text
+# 随包数据（rawfile/）是从安卓仓逐字节同步来的**数据**而非源码：不做任何行尾归一化。
+# 词库 yaml 须原样分发（GPL verbatim）；拷出清单的内容指纹也按字节算，行尾一变就整库重拷重编。
+entry/src/main/resources/rawfile/** -text
