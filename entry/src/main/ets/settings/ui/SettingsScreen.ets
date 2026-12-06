@@ -1,7 +1,7 @@
 // 一屏（NavDestination）：标题栏 + 可滚动内容，按路由分派到清单页或登记的代码区块。
 // 对应安卓 SettingsActivity.kt 的 Screen 与 SettingsApp 里按 Route 分派的 when。
 import { moreSectionOf } from '../SettingsActivity';
-import { MoreScreen, PageScreen, ScreenChrome, SlotList, SubScreen } from './ManifestScreens';
+import { guardBack, MoreScreen, PageScreen, ScreenChrome, SlotList, SubScreen } from './ManifestScreens';
 import { TitleBar } from './SettingsChrome';
 import { Route, SettingsNav, SlotKey, hasSlot, prefixSlotKey } from './SettingsNav';
 
@@ -56,7 +56,11 @@ export struct SettingsScreen {
           title: this.route.title,
           showBack: true,
           hasReset: this.chrome.reset !== null,
-          onBack: (): void => SettingsNav.back(),
+          onBack: (): void => {
+            if (!guardBack(this.chrome)) {
+              SettingsNav.back();
+            }
+          },
           onReset: (): void => {
             const r = this.chrome.reset;
             if (r !== null) {
@@ -82,6 +86,8 @@ export struct SettingsScreen {
       .height('100%')
     }
     .hideTitleBar(true)
+    // 系统返回（手势 / 返回键）：被页上的拦截吃掉时不出栈
+    .onBackPressed((): boolean => guardBack(this.chrome))
     .backgroundColor($r('app.color.s_page_bg'))
   }
 }

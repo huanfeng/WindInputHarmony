@@ -16,6 +16,17 @@ import { sectionSymbol } from './SettingsSymbols';
 @Observed
 export class ScreenChrome {
   reset: (() => void) | null = null;
+  /**
+   * 返回拦截（安卓 BackHandler(enabled = …)）：标题栏返回与系统返回都先问它，返回 true = 已处理、不出栈。
+   * 例：同步子页在「新同步密钥还没勾已保存」「导入在途」时拦下并说明原因。
+   */
+  backGuard: (() => boolean) | null = null;
+}
+
+/** 按页上登记的返回拦截处理一次返回；true = 被拦下（不出栈） */
+export function guardBack(chrome: ScreenChrome): boolean {
+  const g = chrome.backGuard;
+  return g !== null && g();
 }
 
 /**

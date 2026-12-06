@@ -270,8 +270,19 @@ export class SettingsSession implements ItemWriter {
     this.autoCheckUpdate();
   }
 
-  /** 离开设置页：放开绑定，输入法进程交给系统回收 */
+  /**
+   * 离开设置页时是否仍要保持绑定。例：同步登录去浏览器授权时设置页退到后台，若放开绑定，输入法进程
+   * 可能被回收、核心里那次登录随之丢失，回跳就落空（安卓服务常驻，没有这个问题）。
+   */
+  keepBinding: (() => boolean) | null = null;
+
+  /** 离开设置页：放开绑定，输入法进程交给系统回收（keepBinding 说要留着时跳过，等下次离开再放） */
   release(): void {
+    const keep = this.keepBinding;
+    if (keep !== null && keep()) {
+      slog('离开设置页：有等待中的操作，保持输入法绑定');
+      return;
+    }
     this.rpc.releaseImeProcess();
   }
 

@@ -6,8 +6,8 @@
 // - 授权页：系统浏览器（安卓优先 Custom Tab，鸿蒙没有对应物，openLink 交给系统默认浏览器）。
 //
 // 与安卓的差别：
-// - 安卓子页「关不得」时拦系统返回（BackHandler）；鸿蒙的返回由设置框架的 NavDestination 处理，这里拦不住，
-//   离开子页时照安卓 flowLeft 收尾（取消等待中的登录、清机密）。新生成的同步密钥可在「同步密钥」里再看。
+// - 子页「关不得」时拦返回：经 ScreenChrome.backGuard（标题栏返回与 NavDestination.onBackPressed 都先问它），
+//   同安卓 BackHandler(enabled = closeBlocked)。离开子页时照安卓 flowLeft 收尾（取消等待中的登录、清机密）。
 // - 安卓页面开着就一直轮询；这里应用退到后台（去浏览器授权）时暂停，回到前台立即读一次。
 import { ApplicationStateChangeCallback, common, Want } from '@kit.AbilityKit';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
@@ -33,7 +33,7 @@ import {
   SyncCaller, SyncNavPort, SyncPlatform, SyncUiState, WIZARD_LEAD_FIRST, WIZARD_LEAD_RECONFIGURE, wizPrimary,
 } from '../sync/SyncUiState';
 import { whenImeReady } from './DictScreens';
-import { ImeStatusNote } from './ManifestScreens';
+import { ImeStatusNote, ScreenChrome } from './ManifestScreens';
 import {
   DISABLED_ALPHA, NavRow, ROW_PAD, SCard, SmallTitle, SUMMARY_FP, TITLE_FP, TitleSummary, ToggleLine, showConfirmDialog,
 } from './SettingsChrome';
@@ -225,6 +225,8 @@ export class SyncHolder {
       ui.attach();
       SyncHolder.ui = ui;
       SyncHolder.watchApp();
+      // 去浏览器授权期间设置页在后台：别放开输入法绑定，否则进程被回收、登录丢失
+      SettingsSession.get().keepBinding = (): boolean => SyncHolder.ui !== null && SyncHolder.ui.loginWaiting;
       const started = ui;
       // 页面刚打开 / 直达时连接还在进行：等连上再读，免得第一次读撞上「输入法未运行」超时
       whenImeReady().then((): void => {
@@ -249,6 +251,7 @@ export class SyncHolder {
     SyncHolder.refs = 0;
     const ui = SyncHolder.ui;
     SyncHolder.ui = null;
+    SettingsSession.get().keepBinding = null;
     if (ui !== null) {
       ui.dispose();
     }
@@ -1115,9 +1118,18 @@ struct SyncMain {
 struct SyncFlowPage {
   @Prop flowTitle: string = '';
   @State ui: ObservedSyncUi = SyncHolder.obtain();
+  @Consume('screenChrome') chrome: ScreenChrome;
 
   aboutToAppear(): void {
     SyncHolder.bindUi(this.getUIContext());
+    // 关不得时拦下返回并说明原因（安卓 BackHandler(enabled = ui.closeBlocked) { ui.closeFlow() }）
+    this.chrome.backGuard = (): boolean => {
+      if (this.ui.closeBlocked) {
+        this.ui.closeFlow();
+        return true;
+      }
+      return false;
+    };
     const f = SyncFlow.of(this.flowTitle);
     // 子页的草稿不跨重建：直达或恢复到子页（不是从主页面打开的）时回到同步页主页面（同安卓）
     if (f === null || this.ui.activeFlow !== f) {
@@ -1126,6 +1138,7 @@ struct SyncFlowPage {
   }
 
   aboutToDisappear(): void {
+    this.chrome.backGuard = null;
     const f = SyncFlow.of(this.flowTitle);
     if (f !== null) {
       this.ui.flowLeftBy(f);
