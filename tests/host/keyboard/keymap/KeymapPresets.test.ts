@@ -1,5 +1,5 @@
 // 移植自安卓 app/src/test/.../keyboard/keymap/KeymapPresetsTest.kt
-// 安卓的临时目录真文件换成内存 MemFile；statusTextOnlyWhenSomethingToSay 依赖设置区的 keymapStatusText，跳过。
+// 安卓的临时目录真文件换成内存 MemFile；statusTextOnlyWhenSomethingToSay 的 keymapStatusText 在设置区 SettingsScreens。
 import { describe, expect, it } from 'vitest';
 import { KeyboardLayer, KeyboardLayouts, KeyDef } from '../../../../entry/src/main/ets/keyboard/KeyboardLayout';
 import { Gesture, KeyOutput } from '../../../../entry/src/main/ets/keyboard/keymap/Keymap';
@@ -9,6 +9,7 @@ import { KeymapPresets } from '../../../../entry/src/main/ets/keyboard/keymap/Ke
 import { KeymapRepository } from '../../../../entry/src/main/ets/keyboard/keymap/KeymapRepository';
 import { MemFile, readBundled } from '../../_support/layoutFiles';
 import { parseToml } from '../../_support/toml';
+import { keymapStatusText } from '../../../../entry/src/main/ets/settings/SettingsScreens';
 
 /** 把随包预设读进内存文件（对应安卓的 presetFile(id)） */
 function presetFile(id: string): MemFile {
@@ -106,6 +107,9 @@ swipe_up = "》"
     expect(z.swipeUp).toBe('《'); // 用户文件整份忽略，预设照常
   });
 
-  // keymapStatusText 在安卓 settings 包（设置页文案），归设置区移植；那边移植后再补这条
-  it.skip('statusTextOnlyWhenSomethingToSay', () => {});
+  it('statusTextOnlyWhenSomethingToSay', () => {
+    expect(keymapStatusText(false, 1, 0)).toBeNull();
+    expect(keymapStatusText(true, 3, 0)!.includes('更新版本')).toBe(true);
+    expect(keymapStatusText(false, 1, 2)!.includes('2 处')).toBe(true);
+  });
 });

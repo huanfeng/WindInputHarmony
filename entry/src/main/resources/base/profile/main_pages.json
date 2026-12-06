@@ -1,6 +1,7 @@
 {
   "src": [
     "pages/Index",
+    "pages/TestPad",
     "pages/Keyboard",
     "pages/dev/KeyboardDev",
     "pages/dev/BarDev",

@@ -1,0 +1,87 @@
+// 一屏（NavDestination）：标题栏 + 可滚动内容，按路由分派到清单页或登记的代码区块。
+// 对应安卓 SettingsActivity.kt 的 Screen 与 SettingsApp 里按 Route 分派的 when。
+import { moreSectionOf } from '../SettingsActivity';
+import { MoreScreen, PageScreen, ScreenChrome, SlotList, SubScreen } from './ManifestScreens';
+import { TitleBar } from './SettingsChrome';
+import { Route, SettingsNav, SlotKey, hasSlot, prefixSlotKey } from './SettingsNav';
+
+/**
+ * 路由 → 内容（顺序同安卓）：整页代码画（数据同步）→ 一级页 → 按前缀登记的二级页（方案设置 `scheme:<id>`）→
+ * 登记的详情页（快捷候选来源）→「更多设置」→ 登记的二级页（我的词条、隐私政策…）→ 清单分组页
+ */
+@Component
+struct ScreenBody {
+  route: Route = new Route(null, null, null, '');
+
+  private page(): string {
+    return this.route.page ?? '';
+  }
+
+  private detailKey(): string {
+    return SlotKey.detail(this.page(), this.route.detail ?? '');
+  }
+
+  private subKey(): string {
+    return SlotKey.subpage(this.page(), this.route.sub ?? '');
+  }
+
+  build() {
+    if (hasSlot(SlotKey.wholePage(this.page()))) {
+      SlotList({ slotKey: SlotKey.wholePage(this.page()), route: this.route })
+    } else if (this.route.sub === null) {
+      PageScreen({ route: this.route })
+    } else if (prefixSlotKey(this.route.page, this.route.sub) !== null) {
+      SlotList({ slotKey: prefixSlotKey(this.route.page, this.route.sub) as string, route: this.route })
+    } else if (this.route.detail !== null && hasSlot(this.detailKey())) {
+      SlotList({ slotKey: this.detailKey(), route: this.route })
+    } else if (moreSectionOf(this.route.detail) !== null) {
+      MoreScreen({ route: this.route, section: moreSectionOf(this.route.detail) as string })
+    } else if (hasSlot(this.subKey())) {
+      SlotList({ slotKey: this.subKey(), route: this.route })
+    } else {
+      SubScreen({ route: this.route })
+    }
+  }
+}
+
+@Component
+export struct SettingsScreen {
+  route: Route = new Route(null, null, null, '');
+  @Provide('screenChrome') chrome: ScreenChrome = new ScreenChrome();
+
+  build() {
+    NavDestination() {
+      Column() {
+        TitleBar({
+          title: this.route.title,
+          showBack: true,
+          hasReset: this.chrome.reset !== null,
+          onBack: (): void => SettingsNav.back(),
+          onReset: (): void => {
+            const r = this.chrome.reset;
+            if (r !== null) {
+              r();
+            }
+          },
+        })
+        Scroll() {
+          Column({ space: 12 }) {
+            ScreenBody({ route: this.route })
+            Blank().height(24)
+          }
+          .padding({ left: 12, right: 12, top: 4 })
+          .width('100%')
+        }
+        .layoutWeight(1)
+        .width('100%')
+        .align(Alignment.Top)
+        .scrollBar(BarState.Off)
+        .edgeEffect(EdgeEffect.Spring)
+      }
+      .width('100%')
+      .height('100%')
+    }
+    .hideTitleBar(true)
+    .backgroundColor($r('app.color.s_page_bg'))
+  }
+}

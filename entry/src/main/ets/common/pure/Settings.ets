@@ -20,6 +20,7 @@ import '../../settings/SettingsActivity';
 import '../../settings/SettingsIcons';
 import '../../settings/SettingsManifest';
 import '../../settings/SettingsReset';
+import '../../settings/SettingsScreens';
 import '../../settings/SettingsValues';
 import '../../settings/StatsDevices';
 import '../../settings/UpdateAuto';

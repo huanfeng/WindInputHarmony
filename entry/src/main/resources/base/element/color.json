@@ -1,12 +1,88 @@
 {
   "color": [
-    { "name": "start_window_background", "value": "#FFFFFF" },
-    { "name": "keyboard_bg", "value": "#E8EAED" },
-    { "name": "key_bg", "value": "#FFFFFF" },
-    { "name": "key_fn_bg", "value": "#C9CDD3" },
-    { "name": "key_pressed", "value": "#B4B9C1" },
-    { "name": "key_text", "value": "#1F2329" },
-    { "name": "key_text_secondary", "value": "#6B7280" },
-    { "name": "accent", "value": "#2F7D6D" }
+    {
+      "name": "start_window_background",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "keyboard_bg",
+      "value": "#E8EAED"
+    },
+    {
+      "name": "key_bg",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "key_fn_bg",
+      "value": "#C9CDD3"
+    },
+    {
+      "name": "key_pressed",
+      "value": "#B4B9C1"
+    },
+    {
+      "name": "key_text",
+      "value": "#1F2329"
+    },
+    {
+      "name": "key_text_secondary",
+      "value": "#6B7280"
+    },
+    {
+      "name": "accent",
+      "value": "#2F7D6D"
+    },
+    {
+      "name": "s_page_bg",
+      "value": "#FFF7F7F7"
+    },
+    {
+      "name": "s_card_bg",
+      "value": "#FFFFFFFF"
+    },
+    {
+      "name": "s_title",
+      "value": "#FF000000"
+    },
+    {
+      "name": "s_summary",
+      "value": "#99000000"
+    },
+    {
+      "name": "s_small_title",
+      "value": "#FF8C93B0"
+    },
+    {
+      "name": "s_primary",
+      "value": "#FF3482FF"
+    },
+    {
+      "name": "s_on_primary",
+      "value": "#FFFFFFFF"
+    },
+    {
+      "name": "s_chip_bg",
+      "value": "#FFF0F0F0"
+    },
+    {
+      "name": "s_divider",
+      "value": "#FFE0E0E0"
+    },
+    {
+      "name": "s_error",
+      "value": "#FFE94634"
+    },
+    {
+      "name": "s_key_preview",
+      "value": "#FFE0E0E0"
+    },
+    {
+      "name": "s_primary_tint",
+      "value": "#1F3482FF"
+    },
+    {
+      "name": "s_field_bg",
+      "value": "#FFF0F0F0"
+    }
   ]
 }
