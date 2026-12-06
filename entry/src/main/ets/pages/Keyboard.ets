@@ -13,6 +13,7 @@ import { cssColor } from '../keyboard/KeyIcons';
 import { KeyVibrator } from '../keyboard/KeyVibrator';
 import { OneHandStrip } from '../keyboard/OneHandStrip';
 import { BarView } from '../bar/BarView';
+import { TextMeasurer } from '../bar/TextMeasurer';
 import { CandidatePopupLayer } from '../bar/CandidatePopupLayer';
 import { PanelMetrics } from '../panels/PanelMetrics';
 import { QuickPanel } from '../panels/QuickPanel';
@@ -112,6 +113,7 @@ struct Keyboard {
   @StorageLink(ROOT_KEY) root: InputRootModel = ImeController.get().root;
 
   aboutToAppear(): void {
+    TextMeasurer.uiReady();
     // 引擎提示：输入法进程没有 Activity，经本页的 UIContext 弹 Toast（安卓是系统 Toast）
     ImeController.get().toastSink = (text: string): void => {
       try {

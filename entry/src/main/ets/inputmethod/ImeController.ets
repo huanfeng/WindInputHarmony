@@ -273,6 +273,8 @@ export class ImeController implements ImeHub {
   private ability: inputMethodEngine.InputMethodAbility = inputMethodEngine.getInputMethodAbility();
   private delegate: inputMethodEngine.KeyboardDelegate = inputMethodEngine.getKeyboardDelegate();
   private panel: inputMethodEngine.Panel | null = null;
+  private panelCreating: boolean = false;
+  private extContext: InputMethodExtensionContext | null = null;
   private kbController: inputMethodEngine.KeyboardController | null = null;
   readonly editor: EditorBridge = new EditorBridge();
   private session: DeferredSession;
@@ -747,18 +749,38 @@ export class ImeController implements ImeHub {
 
   // ── 面板窗口 ──────────────────────────────────────────────────
 
+  /**
+   * 建软键盘面板。失败（实测：鸿蒙电脑模拟器上输入法处于「基础模式」时，任何面板类型 / 标志都报
+   * code 1）不放弃：每次开始输入时面板仍缺就再建一次（ensurePanel，切到完整体验模式后即可恢复），
+   * 同时只有一个请求在途。面板缺失期间物理键原样交给应用（hardKeyToEngine）。
+   */
   private createPanel(context: InputMethodExtensionContext): void {
+    this.extContext = context;
+    if (this.panelCreating || this.panel !== null) {
+      return;
+    }
+    this.panelCreating = true;
     const info: inputMethodEngine.PanelInfo = {
       type: inputMethodEngine.PanelType.SOFT_KEYBOARD,
       flag: inputMethodEngine.PanelFlag.FLG_FIXED,
     };
     this.ability.createPanel(context, info).then((panel: inputMethodEngine.Panel) => {
+      this.panelCreating = false;
       this.panel = panel;
+      hilog.info(DOMAIN, TAG, '键盘面板已创建');
       this.checkPanelSize();
       return panel.setUiContent('pages/Keyboard');
     }).catch((e: BusinessError) => {
+      this.panelCreating = false;
       hilog.error(DOMAIN, TAG, '创建键盘面板失败：%{public}d %{public}s', e.code, e.message);
     });
+  }
+
+  /** 面板缺失（先前创建失败）时补建 */
+  private ensurePanel(): void {
+    if (this.panel === null && this.extContext !== null) {
+      this.createPanel(this.extContext);
+    }
   }
 
   /**
@@ -877,6 +899,10 @@ export class ImeController implements ImeHub {
     if (!this.hardKeyboardOnly && !this.inputViewShown) {
       return false;
     }
+    // 面板没建出来（见 createPanel）：同样无处显示，不吞键
+    if (this.panel === null) {
+      return false;
+    }
     const code = event.key.code as number;
     if (code === KeyCode.KEYCODE_ESCAPE) {
       if (!this.composing) {
@@ -908,6 +934,7 @@ export class ImeController implements ImeHub {
   /** 安卓 onStartInput：换了输入框 */
   private onStartInput(kb: inputMethodEngine.KeyboardController, client: inputMethodEngine.InputClient): void {
     hilog.info(DOMAIN, TAG, 'inputStart');
+    this.ensurePanel();
     this.kbController = kb;
     this.editor.attach(client);
     this.hasInlineComposition = false;

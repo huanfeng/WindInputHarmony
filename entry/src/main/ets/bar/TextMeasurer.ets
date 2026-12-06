@@ -2,6 +2,9 @@
 // 量出的宽度才与画出来的字对得上（候选注释紧跟在字后，靠的就是这个）。
 //
 // 单位 vp。字号按 vp 传入（fp 字号由调用方乘 fontScale）；字体用系统默认无衬线。
+//
+// 进程里还没有界面时（面板没建出来，例如鸿蒙电脑的输入法「基础模式」）离屏画布的 measureText 会一直挂住、
+// 卡死主线程：界面页加载后由它调 uiReady() 放行，之前一律粗估且不进缓存。
 
 const FONT_FAMILY: string = 'sans-serif';
 
@@ -22,12 +25,21 @@ export class TextMeasurer {
   private static failed: boolean = false;
   private static lastFont: string = '';
   private static cache: Map<string, number> = new Map<string, number>();
+  private static ready: boolean = false;
+
+  /** 界面页（软键盘面板）已加载：之后才能用离屏画布量宽 */
+  static uiReady(): void {
+    TextMeasurer.ready = true;
+  }
 
   static fontOf(sizeVp: number, bold: boolean = false): string {
     return `${bold ? 'bold ' : ''}${sizeVp}vp ${FONT_FAMILY}`;
   }
 
   private static context(): OffscreenCanvasRenderingContext2D | null {
+    if (!TextMeasurer.ready) {
+      return null;
+    }
     if (TextMeasurer.ctx === null && !TextMeasurer.failed) {
       try {
         const canvas = new OffscreenCanvas(8, 8);
@@ -61,6 +73,10 @@ export class TextMeasurer {
     } else {
       for (const ch of Array.from(text)) {
         w += (ch.codePointAt(0) as number) < 0x2E80 ? sizeVp * 0.55 : sizeVp;
+      }
+      // 界面未就绪时的粗估不缓存：就绪后要换成实测
+      if (!TextMeasurer.ready) {
+        return w;
       }
     }
     if (TextMeasurer.cache.size > 4000) {

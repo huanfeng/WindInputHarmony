@@ -8,19 +8,9 @@ import { KeyboardLogic, KeyboardPlatform, KeySoundKind } from './KeyboardLogic';
 import { KeyVibrator } from './KeyVibrator';
 import { Palette } from './Palette';
 import { currentPalette } from './PaletteResolve';
+import { TextMeasurer } from '../bar/TextMeasurer';
 
 const DOMAIN = 0x0057;
-
-/** 测字宽用的离屏画布（竖排菜单按最长项定宽） */
-let measureCtx: OffscreenCanvasRenderingContext2D | null = null;
-
-function measureTextVp(text: string, sizeFp: number): number {
-  if (measureCtx === null) {
-    measureCtx = new OffscreenCanvas(4, 4).getContext('2d');
-  }
-  measureCtx.font = `${sizeFp}vp sans-serif`;
-  return measureCtx.measureText(text).width;
-}
 
 class ArkKeyboardPlatform implements KeyboardPlatform {
   /** 键区在窗口里的位置（vp），竖排菜单日志换算成窗口坐标用 */
@@ -50,7 +40,8 @@ class ArkKeyboardPlatform implements KeyboardPlatform {
   }
 
   measureText(text: string, sizeFp: number): number {
-    return measureTextVp(text, sizeFp);
+    // 竖排菜单按最长项定宽；与候选条同一个量宽器（界面未就绪时它粗估，不碰离屏画布）
+    return TextMeasurer.measure(text, sizeFp);
   }
 
   /** 同安卓 WindMenu 日志：各项「标签@行中线 y」，y 换成窗口坐标（vp），e2e 据此按文字选项 */
