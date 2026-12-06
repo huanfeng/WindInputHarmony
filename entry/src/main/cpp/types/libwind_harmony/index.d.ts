@@ -357,6 +357,8 @@ export class WindCore {
   separatorKey(): string | null;
   candidates(offset: number, limit: number): CandidateWindow;
   candidatesWithComments(offset: number, limit: number): CandidateWindow;
+  /** 当前视图页的候选（与候选帧的 page / selected 同一页；offset 为页首绝对下标）。电脑形态候选窗用 */
+  pageCandidates(withComments: boolean): CandidateWindow;
   selectCandidate(index: number): KeyResult;
   selectCandidatePlain(index: number): KeyResult;
   candidateMenu(index: number): CandidateMenuItemInfo[];
@@ -487,6 +489,8 @@ export class DesktopCandidateRenderer {
     draw: (text: string, font: string, x0: number, x1: number, ink: number) => HostGlyphs);
   /** 换主题（TOML 原文、主题目录名）；返回皮肤告警，解析失败抛错 */
   setTheme(toml: string, id: string): string[];
+  /** 换成内置主题（电脑版自带的 default / msime / jade / amber / violet …，按目录名）；未知 id 抛错 */
+  setBuiltinTheme(id: string): string[];
   /** 画一帧（参数 JSON：preedit / caret / candidates[{text,comment,label}] / selected / page / total_pages / vertical / scale …） */
   render(optsJson: string): DesktopCandidateFrame;
 }

@@ -24,6 +24,8 @@ export class CandidateRenderOpts {
   /** DPI 缩放（屏幕 densityPixels） */
   scale: number = 1;
   candidates: CandidateOpt[] = [];
+  /** 候选原样用：空 = 没有候选（实机）；假 = 空时 Rust 侧补示例候选（主题编辑器预览） */
+  exact: boolean = true;
   preedit: string = '';
   /** 光标在编码里的字节偏移；缺省 = 末尾 */
   caret: number | undefined = undefined;

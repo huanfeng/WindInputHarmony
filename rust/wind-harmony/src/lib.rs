@@ -657,6 +657,12 @@ impl WindCore {
             .into()
     }
 
+    /// 当前视图页的候选（与候选帧的 page / selected 同一页；`offset` 为页首绝对下标）。
+    /// 电脑形态候选窗按页画，用它而不自己推页长。
+    pub fn page_candidates(&self, with_comments: bool) -> CandidateWindow {
+        self.core.page_candidates(with_comments).into()
+    }
+
     /// 按**绝对下标**选词。
     pub fn select_candidate(&self, index: u32) -> KeyResult {
         self.core.select_candidate(index as usize).into()

@@ -283,6 +283,11 @@ impl JsWindCore {
     }
 
     #[napi]
+    pub fn page_candidates(&self, with_comments: bool) -> CandidateWindow {
+        self.inner.page_candidates(with_comments)
+    }
+
+    #[napi]
     pub fn select_candidate(&self, index: u32) -> KeyResult {
         self.inner.select_candidate(index)
     }
@@ -842,6 +847,15 @@ impl JsDesktopCandidateRenderer {
     pub fn set_theme(&mut self, env: Env, toml: String, id: String) -> Result<Vec<String>> {
         self.env.set(Some(env));
         let r = self.inner.set_theme(&toml, &id);
+        self.env.set(None);
+        r.map_err(rejected)
+    }
+
+    /// 换成内置主题（电脑版自带的那几套，按目录名）。未知 id 抛错、主题不变。
+    #[napi]
+    pub fn set_builtin_theme(&mut self, env: Env, id: String) -> Result<Vec<String>> {
+        self.env.set(Some(env));
+        let r = self.inner.set_builtin_theme(&id);
         self.env.set(None);
         r.map_err(rejected)
     }

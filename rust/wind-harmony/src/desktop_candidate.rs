@@ -4,6 +4,7 @@
 //! 文字量宽与画字由宿主实现 [`Canvas`]（ArkTS `OffscreenCanvas`，见 napi 包装），本模块只做参数
 //! 转换，host 上用假画布单测。
 
+use wind_mobile::candidate_window::builtin;
 use wind_mobile::candidate_window::canvas::Canvas;
 use wind_mobile::candidate_window::preview::{Frame, Preview, RenderOpts};
 
@@ -25,6 +26,12 @@ impl<C: Canvas> DesktopCandidateRenderer<C> {
     /// 换主题（主题 TOML 原文；`id` 为主题目录名）。返回解析期间的皮肤告警；失败时主题不变。
     pub fn set_theme(&mut self, toml: &str, id: &str) -> Result<Vec<String>, String> {
         self.preview.set_theme(toml, id, Vec::new())
+    }
+
+    /// 换成内置主题（电脑版 `data/themes/` 编进产物的那几套，按目录名，如 `default` / `msime`）。
+    pub fn set_builtin_theme(&mut self, id: &str) -> Result<Vec<String>, String> {
+        let text = builtin::theme_text(id).ok_or_else(|| format!("没有内置主题「{id}」"))?;
+        self.set_theme(&text, id)
     }
 
     /// 按参数（JSON，字段同 [`RenderOpts`]，全可省）画一帧。
@@ -84,6 +91,17 @@ mod tests {
             panic!("坏参数应报错")
         };
         assert!(e.contains("候选窗参数无效"), "{e}");
+    }
+
+    #[test]
+    fn builtin_themes_load_by_id() {
+        let mut r = DesktopCandidateRenderer::new(FakeCanvas);
+        assert!(r.set_builtin_theme("msime").is_ok());
+        assert!(r.render("{}").is_ok());
+        let Err(e) = r.set_builtin_theme("没有这个") else {
+            panic!("未知主题应报错")
+        };
+        assert!(e.contains("没有内置主题"), "{e}");
     }
 
     #[test]

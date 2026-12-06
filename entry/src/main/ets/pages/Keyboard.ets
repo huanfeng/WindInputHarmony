@@ -14,6 +14,7 @@ import { KeyVibrator } from '../keyboard/KeyVibrator';
 import { OneHandStrip } from '../keyboard/OneHandStrip';
 import { BarView } from '../bar/BarView';
 import { TextMeasurer } from '../bar/TextMeasurer';
+import { DESKTOP_CANDIDATE_KEY, DesktopCandidateModel } from '../desktop/DesktopCandidateModel';
 import { CandidatePopupLayer } from '../bar/CandidatePopupLayer';
 import { PanelMetrics } from '../panels/PanelMetrics';
 import { QuickPanel } from '../panels/QuickPanel';
@@ -111,9 +112,12 @@ struct PanelArea {
 @Component
 struct Keyboard {
   @StorageLink(ROOT_KEY) root: InputRootModel = ImeController.get().root;
+  /** 电脑形态候选窗（面板切成 FLAG_CANDIDATE 时整页只贴这张位图，见 desktop/DesktopCandidateWindow） */
+  @StorageLink(DESKTOP_CANDIDATE_KEY) desk: DesktopCandidateModel = new DesktopCandidateModel();
 
   aboutToAppear(): void {
     TextMeasurer.uiReady();
+    this.desk.uiReady = true;
     // 引擎提示：输入法进程没有 Activity，经本页的 UIContext 弹 Toast（安卓是系统 Toast）
     ImeController.get().toastSink = (text: string): void => {
       try {
@@ -143,6 +147,32 @@ struct Keyboard {
   }
 
   build() {
+    if (this.desk.active) {
+      this.desktopCandidate()
+    } else {
+      this.keyboardRoot()
+    }
+  }
+
+  @Builder
+  desktopCandidate() {
+    Stack({ alignContent: Alignment.TopStart }) {
+      if (this.desk.pixelMap !== undefined) {
+        Image(this.desk.pixelMap)
+          .width(px2vp(this.desk.widthPx))
+          .height(px2vp(this.desk.heightPx))
+          .objectFit(ImageFit.Fill)
+          .interpolation(ImageInterpolation.None)
+          .syncLoad(true)
+      }
+    }
+    .width('100%')
+    .height('100%')
+    .backgroundColor(Color.Transparent)
+  }
+
+  @Builder
+  keyboardRoot() {
     Stack({ alignContent: Alignment.TopStart }) {
       Column() {
         // 顶部透明余量

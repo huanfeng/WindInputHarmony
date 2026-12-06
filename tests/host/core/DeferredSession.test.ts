@@ -171,6 +171,8 @@ describe('DeferredSession', () => {
     s.candidateComments = false;
     s.candidateWindow(0, 24);
     expect(log.slice(-2)).toEqual(['candidatesWithComments', 'candidates']);
+    s.pageCandidates();
+    expect(log.slice(-1)).toEqual(['pageCandidates(false)']);
   });
 
   it('构造失败：报错、保持直输', async () => {

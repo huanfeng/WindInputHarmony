@@ -334,6 +334,12 @@ export class DeferredSession {
     return this.candidateComments ? c.candidatesWithComments(offset, limit) : c.candidates(offset, limit);
   }
 
+  /** 当前视图页的候选（电脑形态候选窗）；注释跟 candidateComments 走 */
+  pageCandidates(): CandidateWindow | null {
+    const c = this.idle();
+    return c === null ? null : c.pageCandidates(this.candidateComments);
+  }
+
   leadingReadings(): LeadingReadingInfo[] {
     const c = this.idle();
     return c === null ? [] : c.leadingReadings();

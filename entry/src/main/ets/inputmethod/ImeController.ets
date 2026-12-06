@@ -19,7 +19,7 @@ import { inputMethodEngine, InputMethodExtensionContext } from '@kit.IMEKit';
 import { inputMethod } from '@kit.IMEKit';
 import { display } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { BusinessError } from '@kit.BasicServicesKit';
+import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { ConfigurationConstant, Want } from '@kit.AbilityKit';
 import { KeyCode } from '@kit.InputKit';
@@ -90,6 +90,10 @@ import {
 } from './PlatformIo';
 import { BackspaceGestureListener } from '../keyboard/BackspaceGestureMachine';
 import { RpcServer } from '../ipc/RpcServer';
+import { DesktopCandidateWindow } from '../desktop/DesktopCandidateWindow';
+import {
+  DESKTOP_DEVICE_TYPE, DesktopFrame, DesktopLook, PageCandidates,
+} from '../desktop/DesktopCandidateLogic';
 
 const DOMAIN = 0x0057;
 const TAG = 'WindIme';
@@ -275,6 +279,12 @@ export class ImeController implements ImeHub {
   private panel: inputMethodEngine.Panel | null = null;
   private panelCreating: boolean = false;
   private extContext: InputMethodExtensionContext | null = null;
+  /**
+   * 电脑形态（鸿蒙 PC / 二合一）的候选窗；手机、平板上为 null。实体键盘打字时（desktopTyping）收起软键盘、
+   * 组字在光标旁的候选窗里显示；离开输入框后复位，下个输入框照常弹软键盘，再按实体键又收起。
+   */
+  private desktopWindow: DesktopCandidateWindow | null = null;
+  private desktopTyping: boolean = false;
   private kbController: inputMethodEngine.KeyboardController | null = null;
   readonly editor: EditorBridge = new EditorBridge();
   private session: DeferredSession;
@@ -390,6 +400,10 @@ export class ImeController implements ImeHub {
     this.onFinishInput();
   };
   private onShowCb = (): void => {
+    // 电脑形态实体键盘打字中：面板是候选窗，不按软键盘处理
+    if (this.desktopTyping) {
+      return;
+    }
     // 键盘已显示时又来 keyboardShow = 用户点了输入框（实测：点已聚焦的框只来 editorAttribute + keyboardShow）。
     // 安卓这一下是 onViewClicked → abandonComposition：编码是相对点之前的光标积累的，点了就作废。
     // 宿主清空文本（编码不在宿主里，文本没变）时连 selectionChange / textChange 都没有，只剩这条信号
@@ -400,6 +414,11 @@ export class ImeController implements ImeHub {
   };
   private onHideCb = (): void => {
     this.onFinishInputView();
+  };
+  private onCursorCb = (x: number, y: number, height: number): void => {
+    if (this.desktopWindow !== null) {
+      this.desktopWindow.setCursor(x, y, height);
+    }
   };
   private onSelectionCb = (oldBegin: number, oldEnd: number, newBegin: number, newEnd: number): void => {
     this.onUpdateSelection(oldBegin, oldEnd, newBegin, newEnd);
@@ -498,6 +517,11 @@ export class ImeController implements ImeHub {
     this.rpcServer.start();
     this.root.bar.setPreparing(true);
     this.createPanel(context);
+    if ((deviceInfo.deviceType ?? '') === DESKTOP_DEVICE_TYPE) {
+      // 候选窗不另建面板（同时只能有一个软键盘类面板），复用软键盘面板切 FLAG_CANDIDATE
+      this.desktopWindow = new DesktopCandidateWindow();
+      this.delegate.on('cursorContextChange', this.onCursorCb);
+    }
     this.ability.on('inputStart', this.onStartCb);
     this.ability.on('inputStop', this.onStopCb);
     this.ability.on('keyboardShow', this.onShowCb);
@@ -523,6 +547,11 @@ export class ImeController implements ImeHub {
     this.delegate.off('keyEvent', this.onKeyEventCb);
     this.delegate.off('textChange', this.onTextChangeCb);
     this.delegate.off('editorAttributeChanged', this.onAttrCb);
+    if (this.desktopWindow !== null) {
+      this.delegate.off('cursorContextChange', this.onCursorCb);
+      this.desktopWindow.attach(null);
+      this.desktopWindow = null;
+    }
     this.stopClipboardWatch();
     this.root.bar.dispose();
     if (this.panel !== null) {
@@ -768,6 +797,9 @@ export class ImeController implements ImeHub {
       this.panelCreating = false;
       this.panel = panel;
       hilog.info(DOMAIN, TAG, '键盘面板已创建');
+      if (this.desktopWindow !== null) {
+        this.desktopWindow.attach(panel);
+      }
       this.checkPanelSize();
       return panel.setUiContent('pages/Keyboard');
     }).catch((e: BusinessError) => {
@@ -790,7 +822,8 @@ export class ImeController implements ImeHub {
    */
   private checkPanelSize(): void {
     const panel = this.panel;
-    if (panel === null) {
+    // 候选窗状态下尺寸由候选窗自己管（按位图 resize）
+    if (panel === null || this.desktopTyping) {
       return;
     }
     let d: display.Display;
@@ -895,12 +928,14 @@ export class ImeController implements ImeHub {
     if (this.directInput || !this.editor.connected) {
       return false;
     }
+    // 电脑形态：编码与候选画在光标旁的候选窗里，不依赖软键盘面板
+    const desk = this.desktopWindow !== null && this.desktopWindow.ready;
     // 输入法完全不可见：编码与候选无处显示，按键原样给应用
-    if (!this.hardKeyboardOnly && !this.inputViewShown) {
+    if (!desk && !this.hardKeyboardOnly && !this.inputViewShown) {
       return false;
     }
     // 面板没建出来（见 createPanel）：同样无处显示，不吞键
-    if (this.panel === null) {
+    if (!desk && this.panel === null) {
       return false;
     }
     const code = event.key.code as number;
@@ -925,6 +960,9 @@ export class ImeController implements ImeHub {
     const mapped = HardwareKeys.map(special, uc, event.ctrlKey || event.altKey || event.logoKey);
     if (mapped === null) {
       return false;
+    }
+    if (desk) {
+      this.enterDesktopTyping();
     }
     return this.engineKey(mapped.action, mapped.shifted, SOURCE_PHYSICAL);
   }
@@ -1066,6 +1104,10 @@ export class ImeController implements ImeHub {
   /** 安卓 onFinishInputView：键盘收起，清掉组合态（否则半截码会在下次弹出时冒出来） */
   private onFinishInputView(): void {
     this.inputViewShown = false;
+    // 电脑形态实体键盘打字：面板切成候选窗时系统报的隐藏，组字在候选窗里继续
+    if (this.desktopTyping) {
+      return;
+    }
     this.dismissPopup();
     this.assocHold.clear();
     this.abandonComposition();
@@ -1088,6 +1130,7 @@ export class ImeController implements ImeHub {
 
   /** 安卓 onFinishInput：离开输入框 */
   private onFinishInput(): void {
+    this.leaveDesktopTyping();
     this.consumedHardKeys.clear();
     this.downHardKeys.clear();
     this.session.focusLost();
@@ -1296,10 +1339,15 @@ export class ImeController implements ImeHub {
         if (ev.candidates !== undefined) {
           const c = ev.candidates;
           this.onCandidateFrame(c.composing, c.hasCandidates, c.preedit, c.modeLabel, c.page, c.totalPages);
+          this.updateDesktopWindow(c.hasCandidates, c.preedit, c.preeditCaret, c.modeLabel, c.selected, c.page,
+            c.totalPages);
         }
         break;
       case UI_HIDE:
         this.onCandidateFrame(false, false, '', '', 1, 1);
+        if (this.desktopWindow !== null) {
+          this.desktopWindow.hide();
+        }
         break;
       case UI_STATUS:
         if (ev.status !== undefined) {
@@ -2804,6 +2852,73 @@ export class ImeController implements ImeHub {
 
   onEmojiBackspace(): void {
     this.editor.deleteBefore(this.backspaceUnits());
+  }
+
+  // ── 电脑形态候选窗（鸿蒙 PC / 二合一）──────────────────────────
+
+  /** 实体键盘开始打字：面板切成候选窗（收起软键盘），组字改在光标旁显示 */
+  private enterDesktopTyping(): void {
+    const w = this.desktopWindow;
+    if (this.desktopTyping || w === null) {
+      return;
+    }
+    // 先置位：切状态时系统会报 keyboardHide，那时不能清组字
+    this.desktopTyping = true;
+    if (!w.activate()) {
+      this.desktopTyping = false;
+    }
+  }
+
+  /** 离开输入框：面板切回软键盘，下个输入框照常弹出 */
+  private leaveDesktopTyping(): void {
+    const w = this.desktopWindow;
+    if (!this.desktopTyping || w === null) {
+      return;
+    }
+    this.desktopTyping = false;
+    w.deactivate();
+    // 切回固定面板后尺寸与避让区要重新下发
+    this.appliedPanelKey = '';
+    this.checkPanelSize();
+  }
+
+  /** 候选窗外观：电脑版同名配置 */
+  private desktopLook(): DesktopLook {
+    const look = new DesktopLook();
+    look.vertical = this.cfgString('ui.candidate.layout', 'horizontal') === 'vertical';
+    look.dark = this.systemNight();
+    try {
+      look.scale = display.getDefaultDisplaySync().densityPixels;
+    } catch (e) {
+      look.scale = this.density;
+    }
+    look.fontSize = this.cfgInt('ui.candidate.font_size', 0);
+    look.fontFamily = this.cfgString('ui.font.family', '');
+    look.fontWeight = this.cfgInt('ui.font.weight', 0);
+    return look;
+  }
+
+  private updateDesktopWindow(hasCandidates: boolean, preedit: string, caret: number, modeLabel: string,
+    selected: number, page: number, totalPages: number): void {
+    const w = this.desktopWindow;
+    if (w === null) {
+      return;
+    }
+    if (!this.desktopTyping) {
+      w.hide();
+      return;
+    }
+    const f = new DesktopFrame();
+    f.preedit = preedit;
+    f.caret = caret;
+    f.modeLabel = modeLabel;
+    f.selected = selected;
+    f.page = page;
+    f.totalPages = totalPages;
+    const pc = hasCandidates ? this.session.pageCandidates() : null;
+    const items = pc === null ? [] : pc.items;
+    const comments = pc === null ? [] : pc.comments;
+    w.update(f, new PageCandidates(items, comments), this.desktopLook(), this.cfgString('ui.theme.name', 'default'));
   }
 
   // ── 只露条区（物理键盘）──────────────────────────────────────
