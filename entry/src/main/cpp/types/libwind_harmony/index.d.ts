@@ -438,8 +438,12 @@ export class WindCore {
 
 /** 数据同步句柄，与 WindCore 同生命周期；所有入参出参都是 JSON 字符串，失败抛 Error（中文原因） */
 export class WindSync {
-  /** userDir / stateDir 与构造 WindCore 的 userRoot / localRoot 同一个 */
-  constructor(core: WindCore, userDir: string, stateDir: string, deviceName: string, deviceModel: string);
+  /**
+   * userDir / stateDir 与构造 WindCore 的 userRoot / localRoot 同一个；desktop = 电脑形态（PC / 二合一），
+   * 名册平台名报 harmonyos_pc
+   */
+  constructor(core: WindCore, userDir: string, stateDir: string, deviceName: string, deviceModel: string,
+    desktop: boolean);
   getSettings(): string;
   setSettings(json: string): string;
   status(): string;

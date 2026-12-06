@@ -33,6 +33,7 @@ impl SyncHandle {
         state_dir: &str,
         device_name: &str,
         device_model: &str,
+        desktop: bool,
     ) -> Self {
         Self {
             inner: MobileSync::new(
@@ -42,6 +43,7 @@ impl SyncHandle {
                 DeviceHint {
                     name: device_name.to_string(),
                     model: device_model.to_string(),
+                    desktop,
                 },
             ),
         }

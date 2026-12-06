@@ -36,6 +36,7 @@ fn sync_handle_reads_settings_and_status_as_json() {
         &local.to_string_lossy(),
         "测试机",
         "Huawei Test",
+        false,
     );
 
     let settings = sync.get_settings();
@@ -61,12 +62,23 @@ fn cloned_handle_commands_from_worker_thread() {
         "wubi86",
         Arc::new(Silent),
     );
-    let sync = SyncHandle::new(&core, &user.to_string_lossy(), &local.to_string_lossy(), "测试机", "Huawei Test");
+    let sync = SyncHandle::new(
+        &core,
+        &user.to_string_lossy(),
+        &local.to_string_lossy(),
+        "测试机",
+        "Huawei Test",
+        false,
+    );
     let worker = sync.clone();
     let reply = std::thread::spawn(move || worker.command("list_devices", ""))
         .join()
         .expect("工作线程不应 panic");
-    assert_eq!(reply, sync.command("list_devices", ""), "克隆与原句柄应是同一个同步实例");
+    assert_eq!(
+        reply,
+        sync.command("list_devices", ""),
+        "克隆与原句柄应是同一个同步实例"
+    );
     sync.shutdown();
 }
 

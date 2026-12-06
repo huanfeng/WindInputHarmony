@@ -667,6 +667,7 @@ impl JsWindSync {
         state_dir: String,
         device_name: String,
         device_model: String,
+        desktop: bool,
     ) -> Self {
         Self {
             inner: SyncHandle::new(
@@ -675,6 +676,7 @@ impl JsWindSync {
                 &state_dir,
                 &device_name,
                 &device_model,
+                desktop,
             ),
         }
     }

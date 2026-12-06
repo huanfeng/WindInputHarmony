@@ -196,8 +196,11 @@ export const DEVICE_ID_MAX = 24;
 /** 组名长度上限（与核心对齐） */
 export const GROUP_NAME_MAX = 64;
 
-/** 手机平台：与核心 runner.rs 的 class_of_platform 一致，安卓与鸿蒙同属移动端（本机即移动端） */
-const MOBILE_PLATFORMS: string[] = ['android', 'harmonyos'];
+/**
+ * 移动端平台：与核心 runner.rs 的 class_of_platform 一致（本机即移动端）。鸿蒙电脑形态 harmonyos_pc 也在内：
+ * 它跑的是手机端 App，设置与皮肤同在 mobile/ 下
+ */
+const MOBILE_PLATFORMS: string[] = ['android', 'harmonyos', 'harmonyos_pc'];
 
 export const SAME_ID_RESTORE = 'restore';
 export const SAME_ID_NEW_DEVICE = 'new_device';
@@ -2175,6 +2178,8 @@ export function platformText(p: string): string {
       return 'Android';
     case 'harmonyos':
       return 'HarmonyOS';
+    case 'harmonyos_pc':
+      return 'HarmonyOS 电脑';
     case 'ios':
       return 'iOS';
     case '':

@@ -54,10 +54,17 @@ describe('SyncHub 纯判据', () => {
   });
 
   it('设备名 trim、型号不重复厂商', () => {
-    const n = syncDeviceNaming(' 我的手机 ', 'Google', 'Pixel 8');
+    const n = syncDeviceNaming(' 我的手机 ', 'Google', 'Pixel 8', 'phone');
     expect(n.name).toBe('我的手机');
     expect(n.model).toBe('Google Pixel 8');
-    expect(syncDeviceNaming(null, 'Xiaomi', 'xiaomi 14')).toEqual({ name: '', model: 'xiaomi 14' });
+    expect(syncDeviceNaming(null, 'Xiaomi', 'xiaomi 14', 'phone')).toEqual({ name: '', model: 'xiaomi 14', desktop: false });
+  });
+
+  it('PC / 二合一（deviceType 2in1）是电脑形态，手机、平板不是', () => {
+    expect(syncDeviceNaming('', 'HUAWEI', 'MateBook Fold', '2in1').desktop).toBe(true);
+    for (const t of ['phone', 'tablet', 'default', '']) {
+      expect(syncDeviceNaming('', 'HUAWEI', 'X', t).desktop).toBe(false);
+    }
   });
 
   it('同时只放行一轮', () => {

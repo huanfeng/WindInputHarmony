@@ -24,15 +24,25 @@ export class SyncDeviceNaming {
   name: string;
   /** 厂商 + 型号（型号已以厂商名开头时不重复） */
   model: string;
+  /** 电脑形态（PC / 二合一）：名册里报 harmonyos_pc，与手机区分（同步类别仍是移动端） */
+  desktop: boolean;
 
-  constructor(name: string, model: string) {
+  constructor(name: string, model: string, desktop: boolean) {
     this.name = name;
     this.model = model;
+    this.desktop = desktop;
   }
 }
 
-export function syncDeviceNaming(systemDeviceName: string | null, manufacturer: string, model: string): SyncDeviceNaming {
-  return new SyncDeviceNaming(systemDeviceName === null ? '' : systemDeviceName.trim(), deviceModel(manufacturer, model));
+/** deviceInfo.deviceType 是否电脑形态：鸿蒙 PC 与二合一都报 '2in1' */
+export function isDesktopDeviceType(deviceType: string): boolean {
+  return deviceType === '2in1';
+}
+
+export function syncDeviceNaming(systemDeviceName: string | null, manufacturer: string, model: string,
+  deviceType: string): SyncDeviceNaming {
+  return new SyncDeviceNaming(systemDeviceName === null ? '' : systemDeviceName.trim(), deviceModel(manufacturer, model),
+    isDesktopDeviceType(deviceType));
 }
 
 /**
