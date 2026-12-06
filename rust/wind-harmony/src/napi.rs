@@ -10,8 +10,9 @@
 use std::sync::Arc;
 
 use napi_derive_ohos::napi;
-use napi_ohos::bindgen_prelude::{Result, Unknown};
+use napi_ohos::bindgen_prelude::{AsyncTask, Result, Unknown};
 use napi_ohos::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
+use napi_ohos::{Env, Task};
 use napi_ohos::{Error, Status};
 
 use crate::{
@@ -102,7 +103,82 @@ pub fn toml_to_json(text: String) -> Result<String> {
 
 #[napi(js_name = "WindCore")]
 pub struct JsWindCore {
-    inner: WindCore,
+    // Arc：异步命令（runCommandAsync）要把核心带进工作线程，与 JS 线程并用（核心本身 Send + Sync）
+    inner: Arc<WindCore>,
+}
+
+/// 异步构造核心：在工作线程（深栈）里建，完成后在 JS 线程交出 `WindCore` 实例。
+///
+/// 首次构造含三层配置加载与词库编译，同步做会卡住面板首帧（安卓注释实测主线程做会 ANR）。
+/// 同安卓 `DeferredSession`：构造期间宿主照常收键，按「核心未就绪」直通处理。
+pub struct CreateCoreTask {
+    args: Option<(String, String, String, String, Listener)>,
+}
+
+impl Task for CreateCoreTask {
+    type Output = WindCore;
+    type JsValue = JsWindCore;
+
+    fn compute(&mut self) -> Result<WindCore> {
+        let (data_dir, user_root, local_root, schema, listener) = self
+            .args
+            .take()
+            .ok_or_else(|| rejected("createWindCore 重复执行".into()))?;
+        Ok(crate::with_core_stack(move || {
+            WindCore::new(
+                &data_dir,
+                &user_root,
+                &local_root,
+                &schema,
+                Arc::new(TsfnListener(listener)),
+            )
+        }))
+    }
+
+    fn resolve(&mut self, _env: Env, output: WindCore) -> Result<JsWindCore> {
+        Ok(JsWindCore {
+            inner: Arc::new(output),
+        })
+    }
+}
+
+/// `createWindCore(...)`：`Promise<WindCore>`，参数同构造函数。
+#[napi(ts_return_type = "Promise<WindCore>")]
+pub fn create_wind_core(
+    data_dir: String,
+    user_root: String,
+    local_root: String,
+    schema: String,
+    listener: Listener,
+) -> AsyncTask<CreateCoreTask> {
+    AsyncTask::new(CreateCoreTask {
+        args: Some((data_dir, user_root, local_root, schema, listener)),
+    })
+}
+
+/// 可能现编词库的命令（切方案、切英文、重载配置、换双拼布局）在工作线程（深栈）里跑，
+/// 同安卓 `wind-core-switch` 单线程队列；调用方（ArkTS 会话层）负责串行与「忙」状态。
+pub struct RunCommandTask {
+    core: Arc<WindCore>,
+    cmd: Option<EngineCommand>,
+}
+
+impl Task for RunCommandTask {
+    type Output = bool;
+    type JsValue = bool;
+
+    fn compute(&mut self) -> Result<bool> {
+        let cmd = self
+            .cmd
+            .take()
+            .ok_or_else(|| rejected("runCommandAsync 重复执行".into()))?;
+        let core = self.core.clone();
+        Ok(crate::with_core_stack(move || core.run_command(&cmd)))
+    }
+
+    fn resolve(&mut self, _env: Env, output: bool) -> Result<bool> {
+        Ok(output)
+    }
 }
 
 #[napi]
@@ -116,13 +192,13 @@ impl JsWindCore {
         listener: Listener,
     ) -> Self {
         Self {
-            inner: WindCore::new(
+            inner: Arc::new(WindCore::new(
                 &data_dir,
                 &user_root,
                 &local_root,
                 &schema,
                 Arc::new(TsfnListener(listener)),
-            ),
+            )),
         }
     }
 
@@ -169,6 +245,15 @@ impl JsWindCore {
     #[napi]
     pub fn run_command(&self, cmd: EngineCommand) -> bool {
         self.inner.run_command(&cmd)
+    }
+
+    /// 同 `runCommand`，在深栈工作线程里执行，返回 `Promise<boolean>`（见 [`RunCommandTask`]）。
+    #[napi(ts_return_type = "Promise<boolean>")]
+    pub fn run_command_async(&self, cmd: EngineCommand) -> AsyncTask<RunCommandTask> {
+        AsyncTask::new(RunCommandTask {
+            core: self.inner.clone(),
+            cmd: Some(cmd),
+        })
     }
 
     #[napi]

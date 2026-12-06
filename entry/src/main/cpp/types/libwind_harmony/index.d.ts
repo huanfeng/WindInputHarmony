@@ -328,6 +328,13 @@ export interface UiEvent {
 
 export const initLogging: (filter: string) => void;
 
+/**
+ * 异步构造核心（深栈工作线程里建），参数同 `new WindCore(...)`。
+ * 首次构造含配置加载与词库编译，同步做会卡住面板首帧——输入法进程一律用它（同安卓 DeferredSession）。
+ */
+export const createWindCore: (dataDir: string, userRoot: string, localRoot: string, schema: string,
+  listener: (ev: UiEvent) => void) => Promise<WindCore>;
+
 /** TOML 文本 → JSON 文本（日期时间转 RFC 3339 字符串）；语法错抛 Error。读取见 ets/common/Toml.ets */
 export const tomlToJson: (text: string) => string;
 
@@ -344,6 +351,8 @@ export class WindCore {
   setPrecedingText(text: string): void;
   setLearningSuspended(on: boolean): void;
   runCommand(cmd: EngineCommand): boolean;
+  /** 同 runCommand，在深栈工作线程里执行：切方案 / 切英文 / 重载配置 / 换双拼布局这类可能现编词库的命令用它 */
+  runCommandAsync(cmd: EngineCommand): Promise<boolean>;
   schemas(): SchemaInfo[];
   separatorKey(): string | null;
   candidates(offset: number, limit: number): CandidateWindow;

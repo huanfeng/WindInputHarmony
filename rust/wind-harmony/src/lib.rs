@@ -477,6 +477,24 @@ impl MobileEventSink for ListenerSink {
 
 // ── 会话 ────────────────────────────────────────────────────────────
 
+/// 核心「深栈操作」线程的栈大小。构造与 `ReloadConfig` / 切方案同步重建引擎，调用栈很深：
+/// host 测试线程默认 2MB 实测会爆，8MB 够；鸿蒙 JS 线程与 libuv 工作线程的栈都不由我们定，
+/// 所以这类操作一律另起本线程跑（同安卓 `wind-core-init` / `wind-core-switch` 后台线程）。
+pub const CORE_STACK_BYTES: usize = 16 << 20;
+
+/// 在 [`CORE_STACK_BYTES`] 栈的新线程里同步跑 `f` 并取回结果；`f` 里的 panic 原样续抛。
+pub fn with_core_stack<T: Send>(f: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|s| {
+        std::thread::Builder::new()
+            .name("wind-core-heavy".into())
+            .stack_size(CORE_STACK_BYTES)
+            .spawn_scoped(s, f)
+            .expect("起核心线程失败（系统线程资源耗尽）")
+            .join()
+            .unwrap_or_else(|e| std::panic::resume_unwind(e))
+    })
+}
+
 /// 输入法核心会话：一个实例对应一个 InputMethodExtensionAbility 生命周期。
 pub struct WindCore {
     core: Arc<MobileCore>,
