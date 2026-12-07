@@ -4,6 +4,7 @@ import { moreSectionOf } from '../SettingsActivity';
 import { guardBack, MoreScreen, PageScreen, ScreenChrome, SlotList, SubScreen } from './ManifestScreens';
 import { TitleBar } from './SettingsChrome';
 import { common } from '@kit.AbilityKit';
+import { window } from '@kit.ArkUI';
 import { CONTENT_MAX_WIDTH, routeDepth, showBack } from '../SettingsLayout';
 import { Route, SettingsNav, SlotKey, hasSlot, prefixSlotKey } from './SettingsNav';
 
@@ -44,6 +45,16 @@ struct ScreenBody {
       SubScreen({ route: this.route })
     }
   }
+}
+
+/**
+ * 退到后台（手机首页按返回时 UIAbility 的默认行为）。PC 自由窗口下 moveAbilityToBackground 实测失败
+ * （2097229），退而最小化主窗口，效果相同。
+ */
+function toBackground(ctx: common.UIAbilityContext): void {
+  ctx.moveAbilityToBackground().catch((): void => {
+    window.getLastWindow(ctx).then((w: window.Window): Promise<void> => w.minimize()).catch((): void => {});
+  });
 }
 
 @Component
@@ -99,13 +110,14 @@ export struct SettingsScreen {
       SettingsNav.topGuard = (): boolean => guardBack(this.chrome);
     })
     // 系统返回（手势 / 返回键）：被页上的拦截吃掉时不出栈；分栏的右栏根页不出栈（否则右栏空了又压回默认页），
-    // 直接退出设置，与手机首页按返回一致
+    // 退到后台——与手机首页按返回（UIAbility 默认行为）一致。不 terminateSelf：SettingsSession 是进程单例，
+    // 销毁 Ability 会留下旧导航栈与失效的 ctx
     .onBackPressed((): boolean => {
       if (guardBack(this.chrome)) {
         return true;
       }
       if (this.splitRoot()) {
-        (this.getUIContext().getHostContext() as common.UIAbilityContext).terminateSelf();
+        toBackground(this.getUIContext().getHostContext() as common.UIAbilityContext);
         return true;
       }
       return false;
