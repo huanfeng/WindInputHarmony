@@ -75,19 +75,41 @@ export interface ToolbarPos {
   y: number;
 }
 
-/** 与屏幕边缘的留白（px） */
-export const TOOLBAR_MARGIN_PX = 16;
+/**
+ * 拖到的位置，记成离可用区右下角的距离（vp）：同小艺贴右下角，换分辨率、缩放或格数变宽后仍挨着同一个角
+ */
+export interface ToolbarAnchor {
+  right: number;
+  bottom: number;
+}
 
 /**
- * 工具栏放哪（px）：拖过就用拖到的位置（钳在屏内），否则贴屏幕右下角、让出底部任务栏（bottomInset）
+ * 工具栏放哪（px）：默认（anchor 为 null）贴可用区右下角（同小艺：右缘贴屏、底边贴任务栏）；拖过就按离右下角
+ * 的距离放。都钳在可用区内：不出屏、不压底部任务栏（bottomInset）
  */
-export function toolbarPlace(dragged: ToolbarPos | null, w: number, h: number, screenW: number, screenH: number,
+export function toolbarPlace(anchor: ToolbarAnchor | null, w: number, h: number, screenW: number, screenH: number,
+  bottomInset: number, density: number): ToolbarPos {
+  const right = anchor === null ? 0 : anchor.right * density;
+  const bottom = anchor === null ? 0 : anchor.bottom * density;
+  return toolbarClamp({ x: screenW - w - right, y: screenH - bottomInset - h - bottom }, w, h, screenW, screenH,
+    bottomInset);
+}
+
+/** 钳在可用区内（px） */
+export function toolbarClamp(p: ToolbarPos, w: number, h: number, screenW: number, screenH: number,
   bottomInset: number): ToolbarPos {
-  if (dragged !== null) {
-    return {
-      x: Math.max(0, Math.min(dragged.x, screenW - w)),
-      y: Math.max(0, Math.min(dragged.y, screenH - h)),
-    };
-  }
-  return { x: screenW - w - TOOLBAR_MARGIN_PX, y: screenH - bottomInset - h - TOOLBAR_MARGIN_PX };
+  return {
+    x: Math.round(Math.max(0, Math.min(p.x, screenW - w))),
+    y: Math.round(Math.max(0, Math.min(p.y, screenH - bottomInset - h))),
+  };
+}
+
+/** 屏上位置（px）→ 离可用区右下角的距离（vp） */
+export function toolbarAnchorOf(p: ToolbarPos, w: number, h: number, screenW: number, screenH: number,
+  bottomInset: number, density: number): ToolbarAnchor {
+  const d = density > 0 ? density : 1;
+  return {
+    right: Math.round((screenW - w - p.x) / d),
+    bottom: Math.round((screenH - bottomInset - h - p.y) / d),
+  };
 }

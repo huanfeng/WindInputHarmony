@@ -17,12 +17,13 @@
 //   onCurrentInputMethodSubtypeChanged ← 'setSubtype'（只认出厂静态子类型，见 parity）
 import { inputMethodEngine, InputMethodExtensionContext } from '@kit.IMEKit';
 import { inputMethod } from '@kit.IMEKit';
+import type { InputMethodSubtype } from '@kit.IMEKit';
 import { display } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { pasteboard } from '@kit.BasicServicesKit';
 import { ConfigurationConstant, Want } from '@kit.AbilityKit';
-import { KeyCode } from '@kit.InputKit';
+import { KeyCode, inputDevice } from '@kit.InputKit';
 import type { KeyEvent as InputKeyEvent } from '@ohos.multimodalInput.keyEvent';
 import {
   CandidateTooltipInfo, CandidateWindow, createWindCore, EditOp, EngineCommand, InputStatus, KeyResult,
@@ -94,7 +95,8 @@ import { flattenConfig } from '../settings/ConfigSnapshot';
 import { DesktopCandidateWindow } from '../desktop/DesktopCandidateWindow';
 import { DesktopMenuItem } from '../desktop/DesktopCandidateModel';
 import { DesktopToolbar } from '../desktop/DesktopToolbar';
-import { ToolbarPos, ToolbarStatus, toolbarCells, toolbarItems } from '../desktop/DesktopToolbarLogic';
+import { subtypeIdFor } from '../desktop/SubtypeLogic';
+import { ToolbarAnchor, ToolbarStatus, toolbarCells, toolbarItems } from '../desktop/DesktopToolbarLogic';
 import { EngineCmds } from '../panels/EngineCmds';
 import {
   DESKTOP_DEVICE_TYPE, DesktopFrame, DesktopLook, PAGE_NEXT_TAG, PAGE_PREV_TAG, PageCandidates,
@@ -120,7 +122,8 @@ const UI_CANDIDATES = 0;
 const UI_HIDE = 1;
 const UI_STATUS = 2;
 /** 工具栏拖到的位置（StatePrefs，"x,y" px） */
-const TOOLBAR_POS_KEY = 'desktop_toolbar_pos';
+/** 工具栏拖到的位置：离可用区右下角的距离（vp，「right,bottom」）。旧键 desktop_toolbar_pos 记的是左上角绝对 px，弃用 */
+const TOOLBAR_ANCHOR_KEY = 'desktop_toolbar_anchor';
 const UI_TOAST = 3;
 
 /** 单手模式：off / left / right；last 记着上次用的那一侧 */
@@ -419,6 +422,13 @@ export class ImeController implements ImeHub {
     if (this.desktopTyping) {
       return;
     }
+    // 电脑形态接着实体键盘（见 onStartInput）：inputStart 时没切成（如键盘页刚好在加载），这里再试
+    if (this.desktopWindow !== null && this.desktopWindow.ready && this.hasPhysicalKeyboard()) {
+      this.enterDesktopTyping();
+      if (this.desktopTyping) {
+        return;
+      }
+    }
     // 键盘已显示时又来 keyboardShow = 用户点了输入框（实测：点已聚焦的框只来 editorAttribute + keyboardShow）。
     // 安卓这一下是 onViewClicked → abandonComposition：编码是相对点之前的光标积累的，点了就作废。
     // 宿主清空文本（编码不在宿主里，文本没变）时连 selectionChange / textChange 都没有，只剩这条信号
@@ -446,8 +456,8 @@ export class ImeController implements ImeHub {
     this.applyEditorAttribute(attr);
     this.applyEditorScene();
   };
-  private onSubtypeCb = (): void => {
-    // 鸿蒙子类型只能在 input_method_config.json 里静态声明，不能按方案动态注册；只有一个兜底子类型，无可切
+  private onSubtypeCb = (subtype: InputMethodSubtype): void => {
+    this.onSubtypeSelected(subtype.id);
   };
   private onClipCb = (): void => {
     this.readSystemClip();
@@ -535,9 +545,9 @@ export class ImeController implements ImeHub {
     if ((deviceInfo.deviceType ?? '') === DESKTOP_DEVICE_TYPE) {
       // 候选窗不另建面板（同时只能有一个软键盘类面板），复用软键盘面板切 FLAG_CANDIDATE
       this.desktopWindow = new DesktopCandidateWindow();
-      this.desktopToolbar = new DesktopToolbar(this.savedToolbarPos(), (p: ToolbarPos): void => {
+      this.desktopToolbar = new DesktopToolbar(this.savedToolbarAnchor(), (a: ToolbarAnchor): void => {
         if (this.statePrefs !== null) {
-          this.statePrefs.putString(TOOLBAR_POS_KEY, `${p.x},${p.y}`);
+          this.statePrefs.putString(TOOLBAR_ANCHOR_KEY, `${a.right},${a.bottom}`);
         }
       });
       this.delegate.on('cursorContextChange', this.onCursorCb);
@@ -610,6 +620,11 @@ export class ImeController implements ImeHub {
     }
     this.root.bar.setPreparing(false);
     this.refreshSchemaKeys();
+    // 电脑形态：进程刚起时工具栏可能已按空配置（全部格）显示过，核心就绪后按真配置重刷
+    if (this.desktopToolbar !== null) {
+      this.refreshDesktopConfig();
+      this.refreshToolbar();
+    }
     if (this.inputViewShown) {
       this.maybeShowFirstRunPicker();
     }
@@ -630,6 +645,7 @@ export class ImeController implements ImeHub {
       this.clearSwitchHint();
       this.root.bar.setPreparing(false);
       this.refreshSchemaKeys();
+      this.syncSubtype();
       this.root.quick.refresh();
       this.root.select.refresh();
     }
@@ -1025,10 +1041,49 @@ export class ImeController implements ImeHub {
     this.downHardKeys.clear();
     this.session.focusGained();
     this.reportPrecedingText();
+    // 电脑形态接着实体键盘：点进输入框不弹软键盘，直接按候选窗状态等打字（同小艺电脑版：只露工具栏）；
+    // 要软键盘点工具栏的键盘格
+    if (this.desktopWindow !== null && this.desktopWindow.ready && this.hasPhysicalKeyboard()) {
+      this.enterDesktopTyping();
+    }
     // keyboardShow 不一定再来（面板已显示时换输入框）：这里补走一遍弹出流程
     if (this.inputViewShown) {
       this.onStartInputView();
+    } else if (this.desktopToolbar !== null) {
+      this.refreshToolbar();
     }
+  }
+
+  /**
+   * 键盘页加载完（面板第一次显示时才加载）：进程刚起时 inputStart / keyboardShow 都早于它，那时切不了候选窗，
+   * 软键盘已经弹出来了，这里补切（见 onStartInput）
+   */
+  onKeyboardUiReady(): void {
+    if (this.desktopWindow !== null && this.editor.connected && this.hasPhysicalKeyboard()) {
+      this.enterDesktopTyping();
+    }
+  }
+
+  /** 是否接着字母键盘（电脑形态的实体键盘）：异步查，结果下一次用；查不到按有算（鸿蒙电脑都带键盘） */
+  private physicalKeyboard: boolean = true;
+
+  private hasPhysicalKeyboard(): boolean {
+    inputDevice.getDeviceList().then((ids: number[]): void => {
+      let found = false;
+      for (const id of ids) {
+        try {
+          if (inputDevice.getKeyboardTypeSync(id) === inputDevice.KeyboardType.ALPHABETIC_KEYBOARD) {
+            found = true;
+          }
+        } catch (e) {
+          // 这台设备查不到类型，跳过
+        }
+      }
+      this.physicalKeyboard = found;
+    }).catch((): void => {
+      this.physicalKeyboard = true;
+    });
+    return this.physicalKeyboard;
   }
 
   private applyEditorAttribute(attr: inputMethodEngine.EditorAttribute): void {
@@ -1169,7 +1224,12 @@ export class ImeController implements ImeHub {
 
   /** 安卓 onFinishInput：离开输入框 */
   private onFinishInput(): void {
-    this.leaveDesktopTyping();
+    // 接着实体键盘：面板留在候选窗状态（下个输入框不弹软键盘），只收起候选窗
+    if (this.desktopTyping && this.hasPhysicalKeyboard()) {
+      (this.desktopWindow as DesktopCandidateWindow).hide();
+    } else {
+      this.leaveDesktopTyping();
+    }
     if (this.desktopToolbar !== null) {
       this.desktopToolbar.hide();
     }
@@ -1466,6 +1526,7 @@ export class ImeController implements ImeHub {
     this.modeLabel = s.iconLabel.length > 0 ? s.iconLabel : (s.chineseMode ? '中' : '英');
     this.latinInput = s.latinInput;
     this.refreshSchemaKeys();
+    this.syncSubtype();
     // 键面标点形态跟引擎的真值走
     this.root.keyboard.chinesePunct = s.chineseMode && s.chinesePunct;
     this.root.quick.updateStatus(s);
@@ -3048,15 +3109,95 @@ export class ImeController implements ImeHub {
 
   // ── 电脑形态工具栏 ─────────────────────────────────────────────
 
-  private savedToolbarPos(): ToolbarPos | null {
-    const raw = this.statePrefs === null ? null : this.statePrefs.getString(TOOLBAR_POS_KEY);
+  private savedToolbarAnchor(): ToolbarAnchor | null {
+    const raw = this.statePrefs === null ? null : this.statePrefs.getString(TOOLBAR_ANCHOR_KEY);
     if (raw === null) {
       return null;
     }
     const parts = raw.split(',');
-    const x = Number(parts[0]);
-    const y = Number(parts.length > 1 ? parts[1] : '');
-    return Number.isFinite(x) && Number.isFinite(y) ? { x: x, y: y } : null;
+    const right = Number(parts[0]);
+    const bottom = Number(parts.length > 1 ? parts[1] : '');
+    return Number.isFinite(right) && Number.isFinite(bottom) ? { right: right, bottom: bottom } : null;
+  }
+
+  // ── 子类型（任务栏输入法指示）──────────────────────────────────
+
+  /** 系统当前显示的子类型 id；切换在途时已先记成目标 */
+  private shownSubtypeId: string = '';
+  /** 本输入法声明的子类型（第一次同步时向系统取） */
+  private subtypes: InputMethodSubtype[] | null = null;
+  /** 已按当前方案同步过指示（之前系统报来的子类型不当作用户选择） */
+  private subtypeSynced: boolean = false;
+
+  /** 在任务栏菜单里选了子类型：切到同 id 的方案（英文子类型 = 英文方案，同中英键） */
+  private onSubtypeSelected(id: string): void {
+    this.shownSubtypeId = id;
+    // 还没按方案同步过（输入法刚起、系统报的是它记着的子类型）：以方案为准，反过来改指示
+    if (!this.subtypeSynced) {
+      this.syncSubtype();
+      return;
+    }
+    const cur = subtypeIdFor(this.activeSchemaId(), this.latinInput);
+    if (id === cur) {
+      return;
+    }
+    const schemas = this.schemaEntries();
+    const target = this.schemaById(schemas, id);
+    if (target === null) {
+      hilog.warn(DOMAIN, TAG, '子类型 %{public}s 没有对应的已启用方案', id);
+      return;
+    }
+    this.selectSchemaFromKey(schemas, target, null);
+  }
+
+  private activeSchemaId(): string | null {
+    for (const s of this.schemaEntries()) {
+      if (s.active) {
+        return s.id;
+      }
+    }
+    return null;
+  }
+
+  /** 方案 / 中英变了（状态推送、切方案忙完）：任务栏指示跟着换（电脑形态才有任务栏；导入的方案没有子类型，指示不动） */
+  private syncSubtype(): void {
+    // 切方案的命令还在队里时方案列表是旧缓存，按它同步会把指示改错（系统再回调过来就成了误选）：等忙完再同步
+    if (this.desktopToolbar === null || this.session.busy) {
+      return;
+    }
+    const want = subtypeIdFor(this.activeSchemaId(), this.latinInput);
+    if (want === null) {
+      return;
+    }
+    this.subtypeSynced = true;
+    if (want === this.shownSubtypeId) {
+      return;
+    }
+    this.shownSubtypeId = want;
+    const list = this.subtypes;
+    if (list === null) {
+      inputMethod.getSetting().listCurrentInputMethodSubtype().then((l: InputMethodSubtype[]): void => {
+        this.subtypes = l;
+        this.switchSubtype(l, want);
+      }).catch((e: BusinessError): void => {
+        this.shownSubtypeId = '';
+        hilog.warn(DOMAIN, TAG, '取子类型失败：%{public}d %{public}s', e.code, e.message);
+      });
+    } else {
+      this.switchSubtype(list, want);
+    }
+  }
+
+  private switchSubtype(list: InputMethodSubtype[], id: string): void {
+    for (const st of list) {
+      if (st.id === id) {
+        inputMethod.switchCurrentInputMethodSubtype(st).catch((e: BusinessError): void => {
+          this.shownSubtypeId = '';
+          hilog.warn(DOMAIN, TAG, '切换子类型失败：%{public}d %{public}s', e.code, e.message);
+        });
+        return;
+      }
+    }
   }
 
   /** 按配置与输入状态刷新工具栏（电脑版 ui.toolbar.visible / items）；关着或没在输入框里就收起 */

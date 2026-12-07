@@ -4,6 +4,12 @@
     { "name": "module_desc", "value": "清风输入法：输入法扩展与设置" },
     { "name": "EntryAbility_desc", "value": "清风输入法设置" },
     { "name": "ime_label", "value": "清风输入法" },
+    { "name": "subtype_wubi86", "value": "五笔" },
+    { "name": "subtype_pinyin", "value": "拼音" },
+    { "name": "subtype_shuangpin", "value": "双拼" },
+    { "name": "subtype_wubi86_pinyin", "value": "五笔拼音" },
+    { "name": "subtype_stroke", "value": "笔画" },
+    { "name": "subtype_english", "value": "英文" },
     { "name": "ime_desc", "value": "轻量、快速、可定制的开源中文输入法" }
   ]
 }

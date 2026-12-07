@@ -1,10 +1,45 @@
 {
   "subtypes": [
     {
-      "id": "InputMethodService",
-      "label": "$string:ime_label",
-      "icon": "$media:app_icon",
+      "id": "wubi86",
+      "label": "$string:subtype_wubi86",
+      "icon": "$media:ic_subtype_wubi",
       "locale": "zh-CN",
+      "mode": "lower"
+    },
+    {
+      "id": "pinyin",
+      "label": "$string:subtype_pinyin",
+      "icon": "$media:ic_subtype_pinyin",
+      "locale": "zh-CN",
+      "mode": "lower"
+    },
+    {
+      "id": "shuangpin",
+      "label": "$string:subtype_shuangpin",
+      "icon": "$media:ic_subtype_shuangpin",
+      "locale": "zh-CN",
+      "mode": "lower"
+    },
+    {
+      "id": "wubi86_pinyin",
+      "label": "$string:subtype_wubi86_pinyin",
+      "icon": "$media:ic_subtype_mixed",
+      "locale": "zh-CN",
+      "mode": "lower"
+    },
+    {
+      "id": "stroke",
+      "label": "$string:subtype_stroke",
+      "icon": "$media:ic_subtype_stroke",
+      "locale": "zh-CN",
+      "mode": "lower"
+    },
+    {
+      "id": "english",
+      "label": "$string:subtype_english",
+      "icon": "$media:ic_subtype_english",
+      "locale": "en-US",
       "mode": "lower"
     }
   ]

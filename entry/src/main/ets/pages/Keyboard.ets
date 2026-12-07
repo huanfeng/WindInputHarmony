@@ -119,6 +119,7 @@ struct Keyboard {
   aboutToAppear(): void {
     TextMeasurer.uiReady();
     this.desk.uiReady = true;
+    ImeController.get().onKeyboardUiReady();
     // 引擎提示：输入法进程没有 Activity，经本页的 UIContext 弹 Toast（安卓是系统 Toast）
     ImeController.get().toastSink = (text: string): void => {
       try {

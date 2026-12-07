@@ -1,7 +1,7 @@
 // 电脑形态工具栏的纯逻辑（鸿蒙独有，对应电脑版 wind_ui_types::ToolbarItem / ui.toolbar.items）。
 import { describe, expect, it } from 'vitest';
 import {
-  TOOLBAR_SUPPORTED, ToolbarStatus, toolbarCells, toolbarItems, toolbarPlace,
+  TOOLBAR_SUPPORTED, ToolbarStatus, toolbarCells, toolbarAnchorOf, toolbarClamp, toolbarItems, toolbarPlace,
 } from '../../../entry/src/main/ets/desktop/DesktopToolbarLogic';
 
 describe('toolbarItems', () => {
@@ -62,13 +62,26 @@ describe('toolbarCells', () => {
 });
 
 describe('toolbarPlace', () => {
-  it('默认贴屏幕右下、让出底部任务栏', () => {
-    const p = toolbarPlace(null, 200, 60, 1920, 1080, 100);
-    expect(p).toEqual({ x: 1920 - 200 - 16, y: 1080 - 100 - 60 - 16 });
+  it('默认贴可用区右下角（同小艺：右缘贴屏、底边贴任务栏）', () => {
+    expect(toolbarPlace(null, 200, 60, 1920, 1080, 100, 2)).toEqual({ x: 1920 - 200, y: 1080 - 100 - 60 });
   });
 
-  it('拖过的位置原样用，但钳在屏内', () => {
-    expect(toolbarPlace({ x: 50, y: 40 }, 200, 60, 1920, 1080, 100)).toEqual({ x: 50, y: 40 });
-    expect(toolbarPlace({ x: 1900, y: -5 }, 200, 60, 1920, 1080, 100)).toEqual({ x: 1720, y: 0 });
+  it('拖过的按离右下角的距离（vp）放：换分辨率、格数变宽后仍挨着同一个角', () => {
+    const a = { right: 50, bottom: 20 };
+    expect(toolbarPlace(a, 200, 60, 1920, 1080, 100, 2)).toEqual({ x: 1920 - 200 - 100, y: 1080 - 100 - 60 - 40 });
+    expect(toolbarPlace(a, 260, 60, 3120, 2080, 125, 2)).toEqual({ x: 3120 - 260 - 100, y: 2080 - 125 - 60 - 40 });
+  });
+
+  it('钳在可用区内：不出屏、不压任务栏', () => {
+    expect(toolbarPlace({ right: -500, bottom: -500 }, 200, 60, 1920, 1080, 100, 1)).toEqual(
+      { x: 1920 - 200, y: 1080 - 100 - 60 });
+    expect(toolbarPlace({ right: 5000, bottom: 5000 }, 200, 60, 1920, 1080, 100, 1)).toEqual({ x: 0, y: 0 });
+    expect(toolbarClamp({ x: -30, y: 1070 }, 200, 60, 1920, 1080, 100)).toEqual({ x: 0, y: 1080 - 100 - 60 });
+  });
+
+  it('松手位置换算回离右下角的距离（vp），与 toolbarPlace 互逆', () => {
+    const a = toolbarAnchorOf({ x: 1500, y: 700 }, 200, 60, 1920, 1080, 100, 2);
+    expect(a).toEqual({ right: 110, bottom: 110 });
+    expect(toolbarPlace(a, 200, 60, 1920, 1080, 100, 2)).toEqual({ x: 1500, y: 700 });
   });
 });
