@@ -35,6 +35,9 @@
 - 直达：输入法 `openSettings` 带 `settings_page / settings_sub / settings_detail`，`EntryAbility` 转成
   `requestDeepLink`（AppStorage），首页清栈后把各层依次压上。调试：
   `aa start -a EntryAbility -b com.windinput.ime --ps settings_page keyboard --ps settings_sub 数字键盘符号`。
+- 大屏分栏（`SettingsLayout.ets`，与安卓同规则）：平板 / 2in1 且窗口宽 ≥ 600vp 时 `Navigation` 切 `Split`，左栏首页
+  （`settingsSelectedPage` 高亮），右栏是栈。分栏时 `openPage` 清栈压一页（先问 `SettingsNav.topGuard`），栈空自动压
+  默认页（`Route.auto`），没动过就变窄则清栈回首页；右栏根页无返回箭头，系统返回 `terminateSelf()` 退出设置。
 
 ## 代码区块的注册方式（后续分区任务按这个挂）
 
