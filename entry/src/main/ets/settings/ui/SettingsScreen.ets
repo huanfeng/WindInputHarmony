@@ -3,6 +3,8 @@
 import { moreSectionOf } from '../SettingsActivity';
 import { guardBack, MoreScreen, PageScreen, ScreenChrome, SlotList, SubScreen } from './ManifestScreens';
 import { TitleBar } from './SettingsChrome';
+import { common } from '@kit.AbilityKit';
+import { CONTENT_MAX_WIDTH, routeDepth, showBack } from '../SettingsLayout';
 import { Route, SettingsNav, SlotKey, hasSlot, prefixSlotKey } from './SettingsNav';
 
 /**
@@ -48,13 +50,19 @@ struct ScreenBody {
 export struct SettingsScreen {
   route: Route = new Route(null, null, null, '');
   @Provide('screenChrome') chrome: ScreenChrome = new ScreenChrome();
+  @StorageLink('settingsSplit') split: boolean = false;
+
+  /** 分栏时的右栏根页（一级页）：没有返回箭头，系统返回退出设置 */
+  private splitRoot(): boolean {
+    return this.split && routeDepth(this.route.sub, this.route.detail) === 1;
+  }
 
   build() {
     NavDestination() {
       Column() {
         TitleBar({
           title: this.route.title,
-          showBack: true,
+          showBack: showBack(this.split, routeDepth(this.route.sub, this.route.detail)),
           hasReset: this.chrome.reset !== null,
           onBack: (): void => {
             if (!guardBack(this.chrome)) {
@@ -75,6 +83,7 @@ export struct SettingsScreen {
           }
           .padding({ left: 12, right: 12, top: 4 })
           .width('100%')
+          .constraintSize({ maxWidth: this.split ? CONTENT_MAX_WIDTH : '100%' })
         }
         .layoutWeight(1)
         .width('100%')
@@ -86,8 +95,21 @@ export struct SettingsScreen {
       .height('100%')
     }
     .hideTitleBar(true)
-    // 系统返回（手势 / 返回键）：被页上的拦截吃掉时不出栈
-    .onBackPressed((): boolean => guardBack(this.chrome))
+    .onShown((): void => {
+      SettingsNav.topGuard = (): boolean => guardBack(this.chrome);
+    })
+    // 系统返回（手势 / 返回键）：被页上的拦截吃掉时不出栈；分栏的右栏根页不出栈（否则右栏空了又压回默认页），
+    // 直接退出设置，与手机首页按返回一致
+    .onBackPressed((): boolean => {
+      if (guardBack(this.chrome)) {
+        return true;
+      }
+      if (this.splitRoot()) {
+        (this.getUIContext().getHostContext() as common.UIAbilityContext).terminateSelf();
+        return true;
+      }
+      return false;
+    })
     .backgroundColor($r('app.color.s_page_bg'))
   }
 }

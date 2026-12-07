@@ -5,6 +5,8 @@
 // 窗口重新获得焦点（系统设置 / 输入法选择框回来）时重查「开始使用」的状态。
 // 从输入法跳来的 settings_page / settings_sub / settings_detail 由 EntryAbility 放进 AppStorage，这里直达。
 import { common } from '@kit.AbilityKit';
+import { deviceInfo } from '@kit.BasicServicesKit';
+import { defaultPage, isLargeDeviceType, navWidth, splitLayout } from '../settings/SettingsLayout';
 import { HomeScreen } from '../settings/ui/HomeScreen';
 import { SettingsScreen } from '../settings/ui/SettingsScreen';
 import { DeepLink, Route, SettingsNav } from '../settings/ui/SettingsNav';
@@ -18,7 +20,39 @@ struct Index {
   @Provide('settings') st: SettingsState = SettingsSession.get().state;
   @StorageLink('settingsDeepLink') @Watch('onDeepLink') deepLink: string = '';
   @StorageLink('settingsFocus') @Watch('onWindowFocus') focus: number = 0;
+  @StorageLink('settingsSplit') split: boolean = false;
+  @State navBarWidth: number = 300;
   private session: SettingsSession = SettingsSession.get();
+  private largeDevice: boolean = isLargeDeviceType(deviceInfo.deviceType ?? '');
+
+  /** 窗口宽变了：按 SettingsLayout 切分栏 / 单栏（大屏分栏，docs/superpowers/specs/2026-12-07-settings-large-screen-design.md） */
+  private onWidth(widthVp: number): void {
+    this.navBarWidth = navWidth(widthVp);
+    const s = splitLayout(this.largeDevice, widthVp);
+    if (s === this.split) {
+      if (s) {
+        this.fillSplit();
+      }
+      return;
+    }
+    this.split = s;
+    if (s) {
+      this.fillSplit();
+    } else {
+      SettingsNav.leaveSplit();
+    }
+  }
+
+  private fillSplit(): void {
+    const id = defaultPage(this.session.manifest.pages);
+    let title = id ?? '';
+    for (const p of this.session.manifest.pages) {
+      if (p.id === id) {
+        title = p.title;
+      }
+    }
+    SettingsNav.enterSplit(id, title);
+  }
 
   aboutToAppear(): void {
     this.session.init(this.getUIContext().getHostContext() as common.UIAbilityContext);
@@ -94,7 +128,10 @@ struct Index {
       .height('100%')
       .backgroundColor($r('app.color.s_page_bg'))
     }
-    .mode(NavigationMode.Stack)
+    .mode(this.split ? NavigationMode.Split : NavigationMode.Stack)
+    .navBarWidth(this.navBarWidth)
+    .minContentWidth(240)
+    .onAreaChange((_old: Area, now: Area): void => this.onWidth(Number(now.width)))
     .hideTitleBar(true)
     .hideToolBar(true)
     .navDestination(this.destination)

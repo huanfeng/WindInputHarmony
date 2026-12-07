@@ -203,6 +203,8 @@ export struct NavRow {
   @Prop summary: string = '';
   @Prop highlight: boolean = false;
   @Prop icon: Resource | null = null;
+  /** 分栏左栏的当前页：常显按下态 */
+  @Prop selected: boolean = false;
   onTap: (() => void) | null = null;
 
   build() {
@@ -217,7 +219,7 @@ export struct NavRow {
     }
     .width('100%')
     .padding(ROW_PAD)
-    .backgroundColor(this.down ? $r('app.color.s_divider') : Color.Transparent)
+    .backgroundColor(this.down || this.selected ? $r('app.color.s_divider') : Color.Transparent)
     .onTouch((e: TouchEvent): void => {
       if (this.onTap !== null) {
         this.down = e.type === TouchType.Down || (this.down && e.type === TouchType.Move);

@@ -48,6 +48,8 @@ export function showImePicker(): void {
 @Component
 export struct HomeScreen {
   @Consume('settings') st: SettingsState;
+  @StorageLink('settingsSplit') split: boolean = false;
+  @StorageLink('settingsSelectedPage') selectedPage: string = '';
 
   private pagesOf(seg: SegmentTitle): SettingPage[] {
     return SettingsSession.get().manifest.pages.filter((p: SettingPage) => p.segment === seg.id);
@@ -121,6 +123,7 @@ export struct HomeScreen {
                 title: p.title,
                 summary: this.summary(p),
                 icon: pageSymbol(p.icon),
+                selected: this.split && p.id === this.selectedPage,
                 onTap: (): void => SettingsNav.openPage(p.id, p.title),
               })
             }, (p: SettingPage): string => p.id)
