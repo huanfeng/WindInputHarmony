@@ -2,10 +2,11 @@
 //
 // 「启用输入法」：安卓跳系统的输入法设置页；鸿蒙跳系统设置的输入法页（Want 见 openImeSettings）。
 // 「切换输入法」：安卓弹系统选择框；鸿蒙同样弹 showOptionalInputMethods。
+// 鸿蒙 PC：启用与切换都去系统设置「键盘」页（imeSettingsUri / switchOpensSettings 有说明）。
 import { Want } from '@kit.AbilityKit';
 import { inputMethod } from '@kit.IMEKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { ImeSetup } from '../SettingsActivity';
+import { ImeSetup, imeSettingsUri, switchOpensSettings } from '../SettingsActivity';
 import { SettingPage } from '../SettingsManifest';
 import { SEGMENT_TITLES, SegmentTitle, pageSummary } from '../SettingsScreens';
 import { ImeStatusNote } from './ManifestScreens';
@@ -17,15 +18,13 @@ import { SettingsSymbols, pageSymbol } from './SettingsSymbols';
 /** 系统设置的「输入法」页（HarmonyOS 设置应用的 uri 路由） */
 const SETTINGS_BUNDLE = 'com.huawei.hmos.settings';
 const SETTINGS_ABILITY = 'com.huawei.hmos.settings.MainAbility';
-const IME_SETTINGS_URI = 'input_method_settings';
-
 export function openImeSettings(): void {
   const s = SettingsSession.get();
   const ctx = s.ctx;
   if (ctx === null) {
     return;
   }
-  const want: Want = { bundleName: SETTINGS_BUNDLE, abilityName: SETTINGS_ABILITY, uri: IME_SETTINGS_URI };
+  const want: Want = { bundleName: SETTINGS_BUNDLE, abilityName: SETTINGS_ABILITY, uri: imeSettingsUri(s.values.desktopForm) };
   ctx.startAbility(want).catch((e: BusinessError): void => {
     slog('打开系统输入法设置失败：' + e.code + ' ' + e.message);
     // 退回系统设置首页
@@ -37,6 +36,10 @@ export function openImeSettings(): void {
 }
 
 export function showImePicker(): void {
+  if (switchOpensSettings(SettingsSession.get().values.desktopForm)) {
+    openImeSettings();
+    return;
+  }
   // 国内系统把「切换输入法」藏得很深，系统选择框本身却人人可调，这里直接弹
   inputMethod.getSetting().showOptionalInputMethods().then((): void => {
     SettingsSession.get().refreshSetup();
@@ -72,7 +75,8 @@ export struct HomeScreen {
       case ImeSetup.READY:
         return '当前正在使用清风输入法 ✓';
       case ImeSetup.SWITCH:
-        return '下一步：在弹出的选择框里选「清风输入法」';
+        return SettingsSession.get().values.desktopForm ?
+          '下一步：在系统设置「键盘」页把默认输入法选为「清风输入法」' : '下一步：在弹出的选择框里选「清风输入法」';
       default:
         return '启用后再切换';
     }

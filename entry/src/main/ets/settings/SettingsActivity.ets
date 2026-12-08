@@ -28,6 +28,22 @@ export function imeSetupOf(enabled: boolean, current: boolean): ImeSetup {
   return ImeSetup.ENABLE;
 }
 
+/**
+ * 系统设置里启用输入法那一页的 uri。鸿蒙 PC 的设置应用没有 input_method_settings（只落到设置首页），
+ * 启用列表与「默认输入法」都在「键盘」页 pc_keyboard（PC 模拟器实测）。
+ */
+export function imeSettingsUri(desktop: boolean): string {
+  return desktop ? 'pc_keyboard' : 'input_method_settings';
+}
+
+/**
+ * 「切换输入法」是否改去系统设置：鸿蒙 PC 上 showOptionalInputMethods 弹的是调试样式的选择框
+ * （只列包名缩写，停在屏幕左侧），而「键盘」页的「默认输入法」下拉就是正规的切换入口。
+ */
+export function switchOpensSettings(desktop: boolean): boolean {
+  return desktop;
+}
+
 // ── 二级页路由名 ────────────────────────────────────────────────
 
 export const DICT_WORDS: string = '我的词条';
