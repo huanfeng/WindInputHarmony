@@ -59,6 +59,11 @@ class Message {
 @Component
 export struct TestPadView {
   onBack: () => void = (): void => {};
+  /**
+   * 嵌在分栏右栏的「开始使用」页里：不画标题栏、不铺页面底色、不抢焦点（点输入框才弹键盘）。
+   * 独立页（pages/TestPad）为 false：一进来就聚焦，是来试打的。
+   */
+  embedded: boolean = false;
   @State private scene: number = 0;
   @State private text: string = '';
   @State private messages: Message[] = [];
@@ -105,7 +110,7 @@ export struct TestPadView {
         .backgroundColor($r('app.color.s_field_bg'))
         .borderRadius(22)
         .padding({ left: 14, right: 14, top: 7, bottom: 7 })
-        .defaultFocus(true)
+        .defaultFocus(!this.embedded)
         .autoCapitalizationMode(this.scene === SCENE_SENTENCE ? AutoCapitalizationMode.SENTENCES :
           AutoCapitalizationMode.NONE)
         .onChange((v: string): void => this.onText(v))
@@ -118,7 +123,7 @@ export struct TestPadView {
         .backgroundColor($r('app.color.s_field_bg'))
         .borderRadius(22)
         .padding({ left: 14, right: 14 })
-        .defaultFocus(true)
+        .defaultFocus(!this.embedded)
         .type(this.scene === SCENE_NUMBER ? InputType.Number :
           (this.scene === SCENE_PASSWORD ? InputType.Password : InputType.Normal))
         .showPassword(this.scene === SCENE_PASSWORD)
@@ -134,7 +139,9 @@ export struct TestPadView {
 
   build() {
     Column() {
-      TitleBar({ title: '试一试', showBack: true, onBack: (): void => this.onBack() })
+      if (!this.embedded) {
+        TitleBar({ title: '试一试', showBack: true, onBack: (): void => this.onBack() })
+      }
       // 横屏弹出键盘后只剩一百多 vp：场景页签与说明让位，否则输入框被挤出屏外
       if (this.roomy) {
         Row() {
@@ -208,7 +215,7 @@ export struct TestPadView {
     }
     .width('100%')
     .height('100%')
-    .backgroundColor($r('app.color.s_page_bg'))
+    .backgroundColor(this.embedded ? Color.Transparent : $r('app.color.s_page_bg'))
     .onAreaChange((_o: Area, n: Area): void => {
       this.roomy = (n.height as number) >= 200 + 56;
     })

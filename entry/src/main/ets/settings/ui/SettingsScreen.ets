@@ -5,11 +5,12 @@ import { guardBack, MoreScreen, PageScreen, ScreenChrome, SlotList, SubScreen } 
 import { TitleBar } from './SettingsChrome';
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
-import { CONTENT_MAX_WIDTH, routeDepth, showBack } from '../SettingsLayout';
+import { CONTENT_MAX_WIDTH, START_PAGE, routeDepth, showBack } from '../SettingsLayout';
+import { StartScreen } from './HomeScreen';
 import { Route, SettingsNav, SlotKey, hasSlot, prefixSlotKey } from './SettingsNav';
 
 /**
- * 路由 → 内容（顺序同安卓）：整页代码画（数据同步）→ 一级页 → 按前缀登记的二级页（方案设置 `scheme:<id>`）→
+ * 路由 → 内容（顺序同安卓）：分栏的开始使用页 → 整页代码画（数据同步）→ 一级页 → 按前缀登记的二级页（方案设置 `scheme:<id>`）→
  * 登记的详情页（快捷候选来源）→「更多设置」→ 登记的二级页（我的词条、隐私政策…）→ 清单分组页
  */
 @Component
@@ -29,7 +30,9 @@ struct ScreenBody {
   }
 
   build() {
-    if (hasSlot(SlotKey.wholePage(this.page()))) {
+    if (this.route.page === START_PAGE) {
+      StartScreen()
+    } else if (hasSlot(SlotKey.wholePage(this.page()))) {
       SlotList({ slotKey: SlotKey.wholePage(this.page()), route: this.route })
     } else if (this.route.sub === null) {
       PageScreen({ route: this.route })

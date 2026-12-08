@@ -37,7 +37,11 @@
   `aa start -a EntryAbility -b com.windinput.ime --ps settings_page keyboard --ps settings_sub 数字键盘符号`。
 - 大屏分栏（`SettingsLayout.ets`，与安卓同规则）：平板 / 2in1 且窗口宽 ≥ 600vp 时 `Navigation` 切 `Split`，左栏首页
   （`settingsSelectedPage` 高亮），右栏是栈。分栏时 `openPage` 清栈压一页（先问 `SettingsNav.topGuard`），栈空自动压
-  默认页（`Route.auto`），没动过就变窄则清栈回首页；右栏根页无返回箭头，系统返回 `terminateSelf()` 退出设置。
+  默认页（`Route.auto`），没动过就变窄则清栈回首页；右栏根页无返回箭头，系统返回退到后台（PC 上是最小化窗口）。
+  分栏时首页「开始使用」三行收成一行，点进右栏的开始使用页（`START_PAGE`，`HomeScreen.ets` 的 `StartScreen`）：
+  启用 / 切换两行 + 嵌入的测试台（`TestPadView` 的 `embedded`，定高、不抢焦点）。
+- 鸿蒙 PC 的「启用 / 切换输入法」都跳系统设置的「键盘」页（uri `pc_keyboard`）：PC 设置应用没有
+  `input_method_settings`，`showOptionalInputMethods` 弹的是调试样式的选择框（PC 模拟器实测）。
 
 ## 代码区块的注册方式（后续分区任务按这个挂）
 

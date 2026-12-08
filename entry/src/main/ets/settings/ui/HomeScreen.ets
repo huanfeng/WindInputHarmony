@@ -10,6 +10,8 @@ import { ImeSetup, imeSettingsUri, switchOpensSettings } from '../SettingsActivi
 import { SettingPage } from '../SettingsManifest';
 import { SEGMENT_TITLES, SegmentTitle, pageSummary } from '../SettingsScreens';
 import { ImeStatusNote } from './ManifestScreens';
+import { START_PAGE, START_TITLE, startHighlight, startSummary } from '../SettingsLayout';
+import { TestPadView } from './TestPadView';
 import { NavRow, SCard, SmallTitle } from './SettingsChrome';
 import { SettingsNav } from './SettingsNav';
 import { ImeLink, SettingsSession, SettingsState, slog } from './SettingsSession';
@@ -48,6 +50,83 @@ export function showImePicker(): void {
   });
 }
 
+/** 输入法连不上时在「开始使用」下面说明原因 */
+function needImeNote(st: SettingsState): boolean {
+  return st.setup === ImeSetup.READY && (st.link === ImeLink.CONNECTING || st.link === ImeLink.FAILED);
+}
+
+/** 「启用输入法」「切换输入法」两行：单栏首页与分栏的开始使用页共用 */
+@Component
+struct ImeSetupRows {
+  @Consume('settings') st: SettingsState;
+
+  private imeEnabled(): boolean {
+    return this.st.setup !== ImeSetup.ENABLE;
+  }
+
+  private switchSummary(): string {
+    switch (this.st.setup) {
+      case ImeSetup.READY:
+        return '当前正在使用清风输入法 ✓';
+      case ImeSetup.SWITCH:
+        return SettingsSession.get().values.desktopForm ?
+          '下一步：在系统设置「键盘」页把默认输入法选为「清风输入法」' : '下一步：在弹出的选择框里选「清风输入法」';
+      default:
+        return '启用后再切换';
+    }
+  }
+
+  build() {
+    Column() {
+      NavRow({
+        title: '启用输入法',
+        summary: this.imeEnabled() ? '已启用 ✓' : '下一步：在系统的输入法列表里打开「清风输入法」',
+        icon: this.imeEnabled() ? SettingsSymbols.enabled : SettingsSymbols.enable,
+        highlight: !this.imeEnabled(),
+        onTap: (): void => openImeSettings(),
+      })
+      NavRow({
+        title: '切换输入法',
+        summary: this.switchSummary(),
+        icon: SettingsSymbols.switchIme,
+        highlight: this.st.setup === ImeSetup.SWITCH,
+        onTap: (): void => showImePicker(),
+      })
+    }
+    .width('100%')
+  }
+}
+
+/** 开始使用页里测试台的高度：放得下场景分段、说明、几条对话与输入栏 */
+const START_PAD_HEIGHT: number = 400;
+
+/**
+ * 分栏右栏的「开始使用」页：启用 / 切换两行 + 直接嵌一个测试台，不必再开盖满窗口的试一试页。
+ * 测试台定高（页面整体可滚动，里面的对话列表要有界），不抢焦点，点输入框才弹键盘。
+ */
+@Component
+export struct StartScreen {
+  @Consume('settings') st: SettingsState;
+
+  build() {
+    Column({ space: 12 }) {
+      SCard() {
+        ImeSetupRows()
+      }
+      if (needImeNote(this.st)) {
+        ImeStatusNote()
+      }
+      SmallTitle({ text: '试一试' })
+      SCard() {
+        TestPadView({ embedded: true })
+          .height(START_PAD_HEIGHT)
+          .padding({ top: 12 })
+      }
+    }
+    .width('100%')
+  }
+}
+
 @Component
 export struct HomeScreen {
   @Consume('settings') st: SettingsState;
@@ -66,57 +145,37 @@ export struct HomeScreen {
     return deps.length > 0 ? pageSummary(s.manifest, p, s.values, s.homeSummary()) : '';
   }
 
-  private imeEnabled(): boolean {
-    return this.st.setup !== ImeSetup.ENABLE;
-  }
-
-  private switchSummary(): string {
-    switch (this.st.setup) {
-      case ImeSetup.READY:
-        return '当前正在使用清风输入法 ✓';
-      case ImeSetup.SWITCH:
-        return SettingsSession.get().values.desktopForm ?
-          '下一步：在系统设置「键盘」页把默认输入法选为「清风输入法」' : '下一步：在弹出的选择框里选「清风输入法」';
-      default:
-        return '启用后再切换';
-    }
-  }
-
-  private needNote(): boolean {
-    return this.st.setup === ImeSetup.READY && (this.st.link === ImeLink.CONNECTING || this.st.link === ImeLink.FAILED);
-  }
-
   build() {
     Column({ space: 12 }) {
       // 开始使用：三行常在——装好了也要能再跳（换了系统设置、想在别的框里试打）。
-      // 没完成的那一步用强调色写「下一步」，新用户不用猜自己卡在哪
-      SmallTitle({ text: '开始使用' })
-      SCard() {
-        NavRow({
-          title: '启用输入法',
-          summary: this.imeEnabled() ? '已启用 ✓' : '下一步：在系统的输入法列表里打开「清风输入法」',
-          icon: this.imeEnabled() ? SettingsSymbols.enabled : SettingsSymbols.enable,
-          highlight: !this.imeEnabled(),
-          onTap: (): void => openImeSettings(),
-        })
-        NavRow({
-          title: '切换输入法',
-          summary: this.switchSummary(),
-          icon: SettingsSymbols.switchIme,
-          highlight: this.st.setup === ImeSetup.SWITCH,
-          onTap: (): void => showImePicker(),
-        })
-        NavRow({
-          title: '试一试',
-          summary: '普通 / 搜索 / 数字 / 密码 / 句子五种场景的输入框',
-          icon: SettingsSymbols.tryIt,
-          onTap: (): void => {
-            this.getUIContext().getRouter().pushUrl({ url: 'pages/TestPad' });
-          },
-        })
-      }
-      if (this.needNote()) {
-        ImeStatusNote()
+      // 没完成的那一步用强调色写「下一步」，新用户不用猜自己卡在哪。分栏时收成一行，三项放进右栏
+      if (this.split) {
+        SCard() {
+          NavRow({
+            title: START_TITLE,
+            summary: startSummary(this.st.setup),
+            icon: this.st.setup === ImeSetup.READY ? SettingsSymbols.enabled : SettingsSymbols.enable,
+            highlight: startHighlight(this.st.setup),
+            selected: this.selectedPage === START_PAGE,
+            onTap: (): void => SettingsNav.openPage(START_PAGE, START_TITLE),
+          })
+        }
+      } else {
+        SmallTitle({ text: '开始使用' })
+        SCard() {
+          ImeSetupRows()
+          NavRow({
+            title: '试一试',
+            summary: '普通 / 搜索 / 数字 / 密码 / 句子五种场景的输入框',
+            icon: SettingsSymbols.tryIt,
+            onTap: (): void => {
+              this.getUIContext().getRouter().pushUrl({ url: 'pages/TestPad' });
+            },
+          })
+        }
+        if (needImeNote(this.st)) {
+          ImeStatusNote()
+        }
       }
       ForEach(SEGMENT_TITLES, (seg: SegmentTitle) => {
         if (this.pagesOf(seg).length > 0) {
