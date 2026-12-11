@@ -27,5 +27,3 @@ import '../../settings/SettingsScreens';
 import '../../settings/SettingsValues';
 import '../../settings/SkinSnapshotFs';
 import '../../settings/StatsDevices';
-import '../../settings/UpdateAuto';
-import '../../settings/UpdateCheck';

@@ -52,14 +52,13 @@ export const DICT_PHRASES: string = '命令短语';
 export const DICT_STATS: string = '词库统计';
 export const SUB_NUMPAD_SYMBOLS: string = '数字键盘符号';
 export const SUB_PRIVACY: string = '隐私政策';
-export const SUB_UPDATE: string = '检查更新';
 export const SUB_SCHEME_ADVANCED: string = '高级';
 /** 来自 KeymapEditorSection.kt */
 export const SUB_KEYMAP_EDITOR: string = '自定义键位';
 
 /** 代码画的二级页名：清单里的 section 不能与它们重名，否则被遮住 */
 export const RESERVED_SUBPAGES: Set<string> = new Set<string>([
-  DICT_WORDS, DICT_ADD, DICT_PHRASES, DICT_STATS, SUB_NUMPAD_SYMBOLS, SUB_KEYMAP_EDITOR, SUB_PRIVACY, SUB_UPDATE,
+  DICT_WORDS, DICT_ADD, DICT_PHRASES, DICT_STATS, SUB_NUMPAD_SYMBOLS, SUB_KEYMAP_EDITOR, SUB_PRIVACY,
   SUB_SCHEME_ADVANCED,
 ]);
 

@@ -17,7 +17,7 @@
 | `settings/ui/SettingsChrome.ets` | `SmallTitle`、`SCard`、`TitleBar`、`NavRow`、`ToggleLine`、`TitleSummary`（标题 + ⓘ + 说明）、`InfoButton`、`NoteCard`、`GridChip`、对话框 / 提示 | SettingsChrome、NavRow、ToggleLine、WithTitleInfo |
 | `settings/ui/SettingsSymbols.ets` | 图标（系统 HM Symbol） | SettingsIcons |
 | `settings/ui/HomeScreen.ets` | 首页：开始使用（启用 / 切换 / 试一试）+ 分段 | HomeScreen |
-| `settings/ui/AboutScreens.ets` | 关于、检查更新、诊断信息、开源许可、隐私政策 | AboutSection、UpdateSection、DiagnosticsDialog、LicensesSection、PrivacySection、WindInputLogo |
+| `settings/ui/AboutScreens.ets` | 关于、应用市场入口、诊断信息、开源许可、隐私政策 | AboutSection、DiagnosticsDialog、LicensesSection、PrivacySection、WindInputLogo |
 | `settings/ui/ExtraSections.ets` | 恢复默认三档、联想学习、长按候选提示、Emoji 附加模块、键位文件状态、占位 | ResetSection、AssocLearningSection、TooltipSectionsSection、EmojiModulesSection、KeymapStatusNote |
 | `settings/ui/TestPadView.ets` + `pages/TestPad.ets` | 「试一试」测试台 | TestPadActivity |
 | `settings/SettingsScreens.ets`（纯逻辑） | 首页摘要、二级入口摘要、可见分组、更新状态句、恢复默认文案… | 同上各处的文案 |

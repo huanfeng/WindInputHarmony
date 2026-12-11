@@ -141,7 +141,7 @@ export struct HomeScreen {
     const s = SettingsSession.get();
     // 读这几个状态字段：值变了摘要跟着重算
     const deps: (Object | null)[] = [this.st.version, this.st.enabledSchemas, this.st.todayChars,
-      this.st.slowSwitching, this.st.updateFound];
+      this.st.slowSwitching];
     return deps.length > 0 ? pageSummary(s.manifest, p, s.values, s.homeSummary()) : '';
   }
 

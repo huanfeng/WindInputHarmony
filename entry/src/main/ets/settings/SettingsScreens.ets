@@ -6,7 +6,6 @@
 
 import { ItemValues } from './ItemValues';
 import { SectionItems, SettingItem, SettingPage, SettingsManifestData } from './SettingsManifest';
-import { UpdateResult, UpdateResultKind } from './UpdateCheck';
 
 // ── 首页 ───────────────────────────────────────────────────────
 
@@ -55,7 +54,6 @@ export class HomeSummaryState {
   todayChars: number | null = null;
   versionName: string = '';
   /** 自动检查发现的新版本号；null = 没有 */
-  updateFound: string | null = null;
 }
 
 /** 首页「方案」行的摘要（同 SettingsActivity.schemaHomeSummary，这里补上「还没读到」的退路） */
@@ -94,7 +92,7 @@ export function pageSummary(manifest: SettingsManifestData, page: SettingPage, v
     case 'sync':
       return 'WebDAV / S3 · 同步密钥加密 · 设备组';
     case 'about':
-      return '版本 ' + st.versionName + (st.updateFound !== null ? ' · 发现新版本 ' + st.updateFound : '');
+      return '版本 ' + st.versionName;
     default:
       return sectionList(manifest, page.id);
   }
@@ -271,34 +269,10 @@ export function resetDoneText(tier: ResetTier, n: number): string {
   }
 }
 
-// ── 检查更新 ───────────────────────────────────────────────────
+// ── 应用市场 ───────────────────────────────────────────────────
 
-/** 「检查更新」行的副标题：null = 还没点过（此前不联网）；checking = 正在查 */
-export function updateStatusText(result: UpdateResult | null, checking: boolean): string {
-  if (checking) {
-    return '正在检查…';
-  }
-  if (result === null) {
-    return '查询官网上的最新版本';
-  }
-  switch (result.kind) {
-    case UpdateResultKind.UP_TO_DATE:
-      return '已是最新版本（' + result.latestVersion + '）';
-    case UpdateResultKind.AVAILABLE: {
-      const l = result.latest;
-      if (l === null) {
-        return '查询官网上的最新版本';
-      }
-      return '发现新版本 ' + l.version + (l.isBeta ? '（测试版）' : '') +
-        (l.size > 0 ? '（' + Math.floor(l.size / 1048576) + ' MB）' : '') + '，点击下载';
-    }
-    default:
-      return '检查失败：' + result.reason;
-  }
-}
-
-/** 「自动检查更新」与「更新通道」的 ⓘ */
-export const UPDATE_AUTO_DETAIL: string =
-  '打开设置页时联网查一次官网，24 小时内最多一次，发现新版本在首页提示。默认关闭；没打开时只有点「检查更新」才联网。';
-export const UPDATE_CHANNEL_DETAIL: string =
-  '测试版先于正式版发布，可能不稳定。从测试版改回正式版不会降级，要等下一个正式版。';
+/**
+ * 「在应用市场中查看」打开的本应用详情页。鸿蒙上架应用不得绕过应用市场自行更新（审核指南 3.13），
+ * 所以不做安卓那套查官网、给安装包直链的检查更新。
+ */
+export const APP_MARKET_URI: string = 'store://appgallery.huawei.com/app/detail?id=com.windinput.ime';

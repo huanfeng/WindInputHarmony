@@ -3,13 +3,13 @@
 // 换进下面标着「占位」的那一行即可，路由与标题栏不用动。
 import {
   DICT_ADD, DICT_PHRASES, DICT_STATS, DICT_WORDS, SUB_KEYMAP_EDITOR, SUB_NUMPAD_SYMBOLS, SUB_PRIVACY,
-  SUB_SCHEME_ADVANCED, SUB_UPDATE,
+  SUB_SCHEME_ADVANCED,
 } from '../SettingsActivity';
 import {
   ASSOC_SECTION, DETAIL_QUICK_SOURCES, EMOJI_SECTION, KEYMAP_SECTION, PAGE_KEYBOARD, PAGE_SCHEMA, PAGE_SYNC,
   SECTION_QUICK_INPUT,
 } from '../SettingsScreens';
-import { AboutSection, PrivacySection, UpdateSection } from './AboutScreens';
+import { AboutSection, PrivacySection } from './AboutScreens';
 import {
   AssocLearningSection, EmojiModulesSection, KeymapStatusNote, PendingSection, ResetSection, TooltipSectionsSection,
 } from './ExtraSections';
@@ -41,10 +41,6 @@ function privacyPage(a: SlotArgs) {
 }
 
 @Builder
-function updatePage(a: SlotArgs) {
-  UpdateSection()
-}
-
 @Builder
 function resetBlock(a: SlotArgs) {
   ResetSection()
@@ -219,6 +215,5 @@ export function registerBuiltinSlots(): void {
   registerSlot(SlotKey.pageBottom('advanced'), wrapBuilder(resetBlock));
   registerSlot(SlotKey.pageTop('about'), wrapBuilder(aboutTop));
   registerSlot(SlotKey.subpage('about', SUB_PRIVACY), wrapBuilder(privacyPage));
-  registerSlot(SlotKey.subpage('about', SUB_UPDATE), wrapBuilder(updatePage));
   registerSlot(SlotKey.wholePage(PAGE_SYNC), wrapBuilder(syncPage));
 }

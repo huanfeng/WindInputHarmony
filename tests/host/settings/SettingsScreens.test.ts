@@ -5,9 +5,8 @@ import { ItemValues } from '../../../entry/src/main/ets/settings/ItemValues';
 import { SettingItem, SettingSource } from '../../../entry/src/main/ets/settings/SettingsManifest';
 import {
   HomeSummaryState, ResetTier, groupByCard, pageResetText, pageSummary, resetDoneText, sectionSummary,
-  statsOff, updateStatusText, visibleSections,
+  APP_MARKET_URI, statsOff, visibleSections,
 } from '../../../entry/src/main/ets/settings/SettingsScreens';
-import { Latest, UpdateResult } from '../../../entry/src/main/ets/settings/UpdateCheck';
 import { bundledManifest } from './_data';
 
 /** 只按 Map 取开关值的假 ItemValues；available 可指定不可用的键 */
@@ -99,8 +98,6 @@ describe('SettingsScreens', () => {
     st.versionName = '0.1.0';
     const about = m.pages.find((p) => p.id === 'about')!;
     expect(pageSummary(m, about, v, st)).toBe('版本 0.1.0');
-    st.updateFound = '0.2.0';
-    expect(pageSummary(m, about, v, st)).toBe('版本 0.1.0 · 发现新版本 0.2.0');
     const schema = m.pages.find((p) => p.id === 'schema')!;
     st.activeSchema = '全拼';
     st.enabledSchemas = 3;
@@ -153,12 +150,8 @@ describe('SettingsScreens', () => {
     expect(resetDoneText(ResetTier.SCHEMES, 0)).toBe('各方案设置已是方案默认');
   });
 
-  it('updateStatusTexts', () => {
-    expect(updateStatusText(null, false)).toBe('查询官网上的最新版本');
-    expect(updateStatusText(null, true)).toBe('正在检查…');
-    expect(updateStatusText(UpdateResult.upToDate('1.0.0', '1.0.0'), false)).toBe('已是最新版本（1.0.0）');
-    const beta = new Latest('1.1.0-beta.1', 'https://x/a.apk', 3 * 1048576 + 5, '');
-    expect(updateStatusText(UpdateResult.available(beta), false)).toBe('发现新版本 1.1.0-beta.1（测试版）（3 MB），点击下载');
-    expect(updateStatusText(UpdateResult.failed('没有网络权限'), false)).toBe('检查失败：没有网络权限');
+  it('appMarketLinkOpensOwnDetailPage', () => {
+    // 上架版只能经应用市场更新（审核指南 3.13），关于页只留「在应用市场中查看」
+    expect(APP_MARKET_URI).toBe('store://appgallery.huawei.com/app/detail?id=com.windinput.ime');
   });
 });

@@ -1,4 +1,4 @@
-// 「关于」页与它的二级页（对应安卓 SettingsActivity.kt 的 AboutSection、UpdateSection.kt、DiagnosticsDialog.kt、
+// 「关于」页与它的二级页（对应安卓 SettingsActivity.kt 的 AboutSection、DiagnosticsDialog.kt、
 // LicensesSection.kt、PrivacySection.kt、WindInputLogo.kt）。
 //
 // 与安卓的差异：
@@ -6,6 +6,7 @@
 //   核心日志级别 + 输入法进程的 diag.info（进程、核心状态、丢键统计等），存成一个 .txt，由系统文件选择器
 //   选位置保存（安卓打 zip 经分享面板发出）。「完整日志」（含输入内容的调试日志）没有日志来源，暂不提供。
 // - 打开链接：交给系统浏览器（openLink），同安卓 ACTION_VIEW。
+// - 没有安卓的「检查更新」（查官网、给安装包直链）：鸿蒙上架应用只能经应用市场更新，换成「在应用市场中查看」。
 import { common } from '@kit.AbilityKit';
 import { deviceInfo } from '@kit.BasicServicesKit';
 import { fileIo as fs, picker } from '@kit.CoreFileKit';
@@ -18,16 +19,10 @@ import {
   FULL_TEXTS, NOTICES_DIR, Notice, NoticeGroup, groupNotices, parseNotices, rustCratesDisplayText,
 } from '../LicensesSection';
 import { PRIVACY_POLICY, PolicySection, WEBSITE_URL } from '../PrivacySection';
-import { SUB_PRIVACY, SUB_UPDATE } from '../SettingsActivity';
+import { SUB_PRIVACY } from '../SettingsActivity';
+import { APP_MARKET_URI } from '../SettingsScreens';
 import {
-  UPDATE_AUTO_DETAIL, UPDATE_CHANNEL_DETAIL, updateStatusText,
-} from '../SettingsScreens';
-import {
-  CHANNEL_BETA, CHANNEL_LABELS, CHANNEL_STABLE, UPDATE_AUTO_KEY, UPDATE_CHANNEL_KEY, updateChannel,
-} from '../UpdateAuto';
-import { UpdateResult, UpdateResultKind } from '../UpdateCheck';
-import {
-  NavRow, ROW_PAD, SCard, SUMMARY_FP, SmallTitle, TitleSummary, ToggleLine,
+  NavRow, ROW_PAD, SCard, SmallTitle, TitleSummary,
 } from './SettingsChrome';
 import { Route, SettingsNav } from './SettingsNav';
 import { SettingsSession, SettingsState, errText, parseToml, slog } from './SettingsSession';
@@ -58,10 +53,6 @@ export struct AboutSection {
     autoCancel: true,
   });
 
-  private found(): UpdateResult | null {
-    return this.st.updateFound;
-  }
-
   build() {
     Column({ space: 12 }) {
       SCard() {
@@ -74,17 +65,15 @@ export struct AboutSection {
         .padding(ROW_PAD)
         NavRow({
           title: SUB_PRIVACY,
-          summary: '数据只存本机，联网只有更新与同步',
+          summary: '数据只存本机，联网只有同步',
           icon: SettingsSymbols.privacy,
           onTap: (): void => SettingsNav.openSub(this.route, SUB_PRIVACY),
         })
         NavRow({
-          title: SUB_UPDATE,
-          summary: this.found() !== null && (this.found() as UpdateResult).latest !== null ?
-            '发现新版本 ' + ((this.found() as UpdateResult).latest?.version ?? '') : '自动检查、更新通道',
+          title: '在应用市场中查看',
+          summary: '新版本经华为应用市场更新',
           icon: SettingsSymbols.website,
-          highlight: this.found() !== null,
-          onTap: (): void => SettingsNav.openSub(this.route, SUB_UPDATE),
+          onTap: (): void => SettingsSession.get().openAppMarket(APP_MARKET_URI),
         })
         NavRow({
           title: '反馈问题',
@@ -112,95 +101,6 @@ export struct AboutSection {
       }
     }
     .width('100%')
-  }
-}
-
-// ── 检查更新（二级页） ─────────────────────────────────────────
-
-/** 关于 → 检查更新：手动检查、打开设置时自动检查、更新通道（同电脑版） */
-@Component
-export struct UpdateSection {
-  @Consume('settings') st: SettingsState;
-  @State private result: UpdateResult | null = null;
-  @State private checking: boolean = false;
-  @State private autoCheck: boolean = false;
-  @State private channel: string = CHANNEL_STABLE;
-
-  aboutToAppear(): void {
-    const s = SettingsSession.get();
-    this.result = this.st.updateFound;
-    this.autoCheck = s.userConfig.getBoolean(UPDATE_AUTO_KEY, false);
-    this.channel = updateChannel(s.userConfig, s.versionName);
-  }
-
-  private async onCheck(): Promise<void> {
-    const s = SettingsSession.get();
-    const done = this.result;
-    if (done !== null && done.kind === UpdateResultKind.AVAILABLE && done.latest !== null) {
-      // 不自己下载安装：把安装包直链交给浏览器
-      s.openUrl(done.latest.apkUrl);
-      return;
-    }
-    if (this.checking) {
-      return;
-    }
-    this.checking = true;
-    const r = await s.checkUpdate(this.channel === CHANNEL_BETA);
-    slog('检查更新：kind=' + r.kind + ' ' + r.latestVersion + r.reason);
-    this.result = r;
-    this.checking = false;
-  }
-
-  @Builder
-  channelMenu() {
-    Menu() {
-      ForEach(CHANNEL_LABELS, (label: string, i: number) => {
-        MenuItem({ content: label })
-          .selected((i === 1) === (this.channel === CHANNEL_BETA))
-          .selectIcon(true)
-          .onClick((): void => {
-            const s = SettingsSession.get();
-            this.channel = i === 1 ? CHANNEL_BETA : CHANNEL_STABLE;
-            s.userConfig.put(UPDATE_CHANNEL_KEY, this.channel);
-            this.result = null;
-            s.state.updateFound = null;
-          })
-      }, (label: string): string => label)
-    }
-  }
-
-  build() {
-    SCard() {
-      NavRow({
-        title: '检查更新',
-        summary: updateStatusText(this.result, this.checking),
-        icon: SettingsSymbols.website,
-        onTap: (): void => {
-          this.onCheck();
-        },
-      })
-      ToggleLine({
-        title: '自动检查更新',
-        checked: this.autoCheck,
-        detail: UPDATE_AUTO_DETAIL,
-        onChange: (on: boolean): void => {
-          this.autoCheck = on;
-          SettingsSession.get().userConfig.put(UPDATE_AUTO_KEY, on);
-        },
-      })
-      Row() {
-        TitleSummary({ title: '更新通道', detail: UPDATE_CHANNEL_DETAIL }).layoutWeight(1)
-        Row() {
-          Text(this.channel === CHANNEL_BETA ? CHANNEL_LABELS[1] : CHANNEL_LABELS[0])
-            .fontSize(SUMMARY_FP)
-            .fontColor($r('app.color.s_summary'))
-          SymbolGlyph(SettingsSymbols.dropdown).fontSize(14).fontColor([$r('app.color.s_summary')]).margin({ left: 4 })
-        }
-      }
-      .width('100%')
-      .padding(ROW_PAD)
-      .bindMenu(this.channelMenu())
-    }
   }
 }
 

@@ -11,7 +11,6 @@
 // 回收），离开时 releaseImeProcess()。拉不起来时按返回状态提示「启用 / 切换到清风」或「请先弹出一次键盘」。
 import { bundleManager, common, Want } from '@kit.AbilityKit';
 import { inputMethod } from '@kit.IMEKit';
-import { http } from '@kit.NetworkKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { util } from '@kit.ArkTS';
@@ -27,13 +26,6 @@ import { SettingItem, SettingSource, SettingsManifestData, parseManifest } from 
 import { HomeSummaryState } from '../SettingsScreens';
 import { SettingsValues } from '../SettingsValues';
 import { DESKTOP_DEVICE_TYPE } from '../../desktop/DesktopCandidateLogic';
-import {
-  UPDATE_AUTO_KEY, UPDATE_LAST_CHECK_KEY, includeBeta, updateDue,
-} from '../UpdateAuto';
-import {
-  UPDATE_ENDPOINT, UPDATE_FAIL_NETWORK, UPDATE_FAIL_PERMISSION, UPDATE_MAX_BYTES, UPDATE_TIMEOUT_MS, UpdateResult,
-  UpdateResultKind, evaluateUpdate,
-} from '../UpdateCheck';
 
 const DOMAIN = 0x0057;
 const TAG = 'WindSettings';
@@ -72,7 +64,6 @@ export class SettingsState {
   slowSwitching: string | null = null;
   todayChars: number | null = null;
   /** 自动检查发现的新版本（关于页与首页提示）；null = 没有 */
-  updateFound: UpdateResult | null = null;
 }
 
 class EngineCmdArg {
@@ -121,7 +112,6 @@ export class SettingsSession implements ItemWriter {
   toast: (msg: string) => void = (msg: string): void => slog('toast ' + msg);
   private quiet: boolean = false;
   private connecting: Promise<void> | null = null;
-  private autoChecked: boolean = false;
 
   static get(): SettingsSession {
     if (SettingsSession.inst === null) {
@@ -185,8 +175,6 @@ export class SettingsSession implements ItemWriter {
     h.slowSwitching = this.state.slowSwitching;
     h.todayChars = this.state.todayChars;
     h.versionName = this.versionName;
-    const found = this.state.updateFound;
-    h.updateFound = found !== null && found.latest !== null ? found.latest.version : null;
     return h;
   }
 
@@ -270,7 +258,6 @@ export class SettingsSession implements ItemWriter {
     }
     this.refreshSchemas();
     this.refreshToday();
-    this.autoCheckUpdate();
   }
 
   /**
@@ -380,9 +367,9 @@ export class SettingsSession implements ItemWriter {
     }
   }
 
-  // ── 外链与更新 ────────────────────────────────────────────────
+  // ── 外链 ──────────────────────────────────────────────────
 
-  /** 交给浏览器打开（反馈问题、官网、安装包直链） */
+  /** 交给浏览器打开（反馈问题、官网） */
   openUrl(url: string): void {
     const ctx = this.ctx;
     if (ctx === null) {
@@ -396,51 +383,16 @@ export class SettingsSession implements ItemWriter {
     });
   }
 
-  /** 联网查一次官网（GET latest-android.json，8 秒超时、64 KB 上限）；不带输入内容与设备标识 */
-  async checkUpdate(beta: boolean): Promise<UpdateResult> {
-    const req = http.createHttp();
-    try {
-      const resp = await req.request(UPDATE_ENDPOINT, {
-        method: http.RequestMethod.GET,
-        connectTimeout: UPDATE_TIMEOUT_MS,
-        readTimeout: UPDATE_TIMEOUT_MS,
-        expectDataType: http.HttpDataType.STRING,
-        maxLimit: UPDATE_MAX_BYTES,
-      });
-      if (resp.responseCode !== 200) {
-        return UpdateResult.failed(UPDATE_FAIL_NETWORK);
-      }
-      return evaluateUpdate(resp.result as string, this.versionName, beta);
-    } catch (e) {
-      const code = (e as BusinessError).code;
-      // 201：没有网络权限；其余（断网、超时、DNS）一律按「网络不可用」
-      return UpdateResult.failed(code === 201 ? UPDATE_FAIL_PERMISSION : UPDATE_FAIL_NETWORK);
-    } finally {
-      req.destroy();
-    }
-  }
-
-  /**
-   * 打开设置时自动检查更新（用户在关于页打开才查；24 小时内最多一次，成败都记时间）。
-   * 纯逻辑 UpdateAuto.runUpdateIfDue 的检查口是同步的，这里拆开用它的判据，联网走异步。
-   */
-  private async autoCheckUpdate(): Promise<void> {
-    if (this.autoChecked) {
+  /** 打开应用市场里本应用的详情页（更新只走应用市场）；没装应用市场等打不开时提示 */
+  openAppMarket(uri: string): void {
+    const ctx = this.ctx;
+    if (ctx === null) {
       return;
     }
-    this.autoChecked = true;
-    const raw = this.userConfig.readAll().get(UPDATE_LAST_CHECK_KEY);
-    const last = typeof raw === 'number' && Number.isInteger(raw as number) ? (raw as number) : 0;
-    const now = Math.floor(Date.now() / 1000);
-    if (!updateDue(this.userConfig.getBoolean(UPDATE_AUTO_KEY, false), last, now)) {
-      return;
-    }
-    this.userConfig.put(UPDATE_LAST_CHECK_KEY, now);
-    const r = await this.checkUpdate(includeBeta(this.userConfig, this.versionName));
-    slog('自动检查更新：' + r.kind);
-    if (r.kind === UpdateResultKind.AVAILABLE) {
-      this.state.updateFound = r;
-    }
+    const want: Want = { action: 'ohos.want.action.appdetail', uri: uri };
+    ctx.startAbility(want).catch((e: BusinessError): void => {
+      this.toast('无法打开应用市场：' + e.message);
+    });
   }
 }
 
