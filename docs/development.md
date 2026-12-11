@@ -78,3 +78,15 @@ libxcb-keysyms1 libxcb-render-util0 libxcb-xinerama0 libxcb-xkb1 libxkbcommon-x1
 调试包用 `scripts/sign-debug.sh`：取 SDK 自带的 OpenHarmony 公开测试密钥（`OpenHarmony.p12`）与
 `UnsgnedDebugProfileTemplate.json` 现场生成证书链与 profile，签出 `entry-default-signed.hap`。
 DevEco 模拟器接受这种签名；**真机**需要 AppGallery Connect 的调试证书（华为账号登录 DevEco 自动签名）。
+
+发布包（上传 AppGallery Connect）用 `scripts/sign-release.sh`：
+
+```bash
+hvigorw assembleApp -p product=default -p buildMode=release --no-daemon   # 未签名 .app
+scripts/sign-release.sh        # → build/outputs/default/WindInputHarmony-<版本>.app
+```
+
+签名材料放 `signing/release/`（不进仓库），需要哪些文件见脚本开头的注释。
+脚本逐个签 .app 里的 HAP、带回 pack.info / pac.json 重新打包，再签 .app 本身。
+发布证书签的包装不上设备；验证 release 构建时，把未签名 .app 里的 HAP 取出来用 `sign-debug.sh` 签了装模拟器。
+上架后只能经应用市场更新（审核指南 3.13），应用内不做自建检查更新。
