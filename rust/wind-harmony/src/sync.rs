@@ -45,6 +45,9 @@ impl SyncHandle {
                     model: device_model.to_string(),
                     desktop,
                 },
+                // 互传文件的落地目录（安卓由宿主传 cacheDir 下的目录）。鸿蒙还没接互传，先放本地状态目录下：
+                // 应用私有、不在用户目录里，不会被当用户文件同步出去
+                &Path::new(state_dir).join("receive"),
             ),
         }
     }
