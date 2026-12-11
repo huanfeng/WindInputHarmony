@@ -71,11 +71,13 @@ describe('DeferredSession', () => {
     s.setLearningSuspended(true);
     s.setAutoSpace(false);
     s.setTouchQuickTrigger(true);
+    s.setTouchKeyBindings(',=select:2');
     s.setKeypad(true);
     s.focusGained(); // 未就绪：丢弃
     await ready();
     expect(log).toEqual([
-      'setLearningSuspended(true)', 'setAutoSpace(false)', 'setTouchQuickTrigger(true)', 'setKeypad(true)',
+      'setLearningSuspended(true)', 'setAutoSpace(false)', 'setTouchQuickTrigger(true)',
+      'setTouchKeyBindings(",=select:2")', 'setKeypad(true)',
     ]);
     expect(hooks.onReady).toHaveBeenCalledTimes(1);
     expect(s.ready).toBe(true);
@@ -203,7 +205,7 @@ describe('DeferredSession', () => {
     const core: any = {
       runCommandAsync: () => Promise.reject(new Error('编译失败')),
       focusGained: () => log.push('focusGained'),
-      setLearningSuspended() {}, setAutoSpace() {}, setTouchQuickTrigger() {}, setKeypad() {},
+      setLearningSuspended() {}, setAutoSpace() {}, setTouchQuickTrigger() {}, setTouchKeyBindings() {}, setKeypad() {},
     };
     const hooks: DeferredSessionHooks = {
       create: () => Promise.resolve(core),

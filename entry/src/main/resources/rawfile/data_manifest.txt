@@ -1,4 +1,4 @@
-# 5a9e6dfa8def693f
+# a633632d9a154656
 assoc/assoc_bigram.txt
 charsets/blocks.yaml
 charsets/common_han.yaml

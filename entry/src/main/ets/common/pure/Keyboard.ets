@@ -26,6 +26,7 @@ import '../../keyboard/KeyA11y';
 import '../../keyboard/KeyHaptics';
 import '../../keyboard/KeyPopupState';
 import '../../keyboard/KeyboardLogic';
+import '../../keyboard/TouchSelectKeys';
 import '../../keyboard/NumberSideSymbols';
 import '../../keyboard/OneHandStrip';
 import '../../keyboard/Punct';

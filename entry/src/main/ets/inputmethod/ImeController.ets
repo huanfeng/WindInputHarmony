@@ -101,6 +101,8 @@ import { EngineCmds } from '../panels/EngineCmds';
 import {
   DESKTOP_DEVICE_TYPE, DesktopFrame, DesktopLook, PAGE_NEXT_TAG, PAGE_PREV_TAG, PageCandidates,
 } from '../desktop/DesktopCandidateLogic';
+import { TOUCH_SELECT_KEY, TOUCH_SELECT_OFF, touchSelectBindings } from '../keyboard/TouchSelectKeys';
+import { suggestionTimeoutMs } from '../bar/BarCore';
 
 const DOMAIN = 0x0057;
 const TAG = 'WindIme';
@@ -1131,10 +1133,12 @@ export class ImeController implements ImeHub {
     bar.setIncognito(this.manualIncognito || this.fieldSuspendsLearning);
     bar.setPinned(this.visiblePins());
     this.clipSuggestionEnabled = this.cfgBool('ui.android.clip_suggestion', true);
+    bar.suggestionTimeoutMs = suggestionTimeoutMs(this.cfgInt('ui.android.clip_suggestion_seconds', 30));
     this.inlinePreedit = this.cfgBool('ui.android.inline_preedit', false);
     this.autoCapEnabled = this.cfgBool('ui.android.auto_cap', true);
     this.session.setAutoSpace(this.cfgBool('ui.android.auto_space', true));
     this.session.setTouchQuickTrigger(this.cfgBool('ui.android.touch_quick_input', false));
+    this.session.setTouchKeyBindings(touchSelectBindings(this.cfgString(TOUCH_SELECT_KEY, TOUCH_SELECT_OFF)));
     // 数据同步：到期（距上次满同步间隔）才起一轮，全程异步，不碰按键（安卓 SyncHub.syncIfDue）
     if (this.rpcServer !== null) {
       this.rpcServer.kickSync();

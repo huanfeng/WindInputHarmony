@@ -6,7 +6,7 @@
 import { CopyFailure, CopyResult } from './SchemeCopy';
 import { ItemValues } from './ItemValues';
 import { SettingItem } from './SettingsManifest';
-import { KEY_SENTENCE, SchemaSettingItem } from './SchemaDetailSection';
+import { KEY_SENTENCE, KEY_SPLIT, SchemaSettingItem } from './SchemaDetailSection';
 import { SchemeGroup, SchemeGroupKind, groupMaster } from './SchemeSettingsScreen';
 
 /** 复制结果提示：成功几个、哪些失败及原因 */
@@ -88,6 +88,10 @@ export function groupSummary(g: SchemeGroup, form: ItemValues, t9Enabled: boolea
   }
   if (g.kind === SchemeGroupKind.SENTENCE) {
     const s = props.find((p: SchemaSettingItem): boolean => p.key === KEY_SENTENCE);
+    return s !== undefined && s.value === 'true' ? '已开启' : '未开启';
+  }
+  if (g.kind === SchemeGroupKind.SPLIT) {
+    const s = props.find((p: SchemaSettingItem): boolean => p.key === KEY_SPLIT);
     return s !== undefined && s.value === 'true' ? '已开启' : '未开启';
   }
   return memberNames.join(' · ');

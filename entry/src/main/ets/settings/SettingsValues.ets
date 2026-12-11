@@ -44,6 +44,18 @@ export interface ConfigBackend {
 /** 「显示实体键盘设置」开关的键（键盘项，出厂关）：hardware 的项靠它放出来 */
 export const HARDWARE_GATE: string = 'ui.android.show_hardware_options';
 
+/**
+ * 清单与安卓共用，但鸿蒙没有对应能力、这边不显示的项（docs/parity.md「平台差异决定」）：
+ * - 振动高级选项：振动原语、调幅脉冲、马达唤醒 / 预热、振动类别都是安卓 Vibrator 的调校；鸿蒙 KeyVibrator
+ *   只有预置效果 + 强度、退回时长两档，没有这些旋钮。
+ * - 导航条避让：鸿蒙输入法面板由系统定位、自己避让，没有安卓那种 insets 兼容问题。
+ */
+export const HARMONY_HIDDEN_KEYS: Set<string> = new Set<string>([
+  'ui.android.haptic_mode', 'ui.android.haptic_primitive', 'ui.android.haptic_pulse_ms',
+  'ui.android.haptic_wake_ms', 'ui.android.haptic_warmup', 'ui.android.haptic_usage',
+  'ui.android.nav_avoid',
+]);
+
 const CORE_NOT_READY: string = '输入法核心未就绪';
 
 /** 值严格等于布尔 true（安卓的 `== true`，字符串 "true" 不算） */
@@ -162,6 +174,9 @@ export class SettingsValues implements ItemValues {
       return false;
     }
     if (item.desktop && !this.desktopForm) {
+      return false;
+    }
+    if (HARMONY_HIDDEN_KEYS.has(item.key)) {
       return false;
     }
     const dep = item.enabledWhen;

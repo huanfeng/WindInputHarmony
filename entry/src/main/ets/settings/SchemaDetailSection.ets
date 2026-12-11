@@ -133,6 +133,7 @@ export const AUX_SOURCE_LABELS: Map<string, string> = stringMapOf([
 ]);
 
 export const KEY_SENTENCE: string = 'engine.codetable.sentence_input';
+export const KEY_SPLIT: string = 'engine.codetable.split_input';
 
 /** 自定义行为一节里一行的标题与说明 */
 export class BehaviorRow {

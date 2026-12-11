@@ -346,6 +346,7 @@ export class WindCore {
   press(key: PressKey, source: number): KeyResult;
   pressLiteral(text: string): KeyResult;
   setAutoSpace(on: boolean): void;
+  setTouchKeyBindings(spec: string): void;
   focusGained(): void;
   focusLost(): void;
   setPrecedingText(text: string): void;

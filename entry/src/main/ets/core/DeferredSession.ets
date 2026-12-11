@@ -87,6 +87,7 @@ export class DeferredSession {
   private learningSuspended: boolean = false;
   private autoSpace: boolean = true;
   private touchQuickTrigger: boolean = false;
+  private touchKeyBindings: string = '';
   private keypad: boolean = false;
   /** 候选是否带编码注释（决定走 candidates 还是 candidatesWithComments） */
   candidateComments: boolean = false;
@@ -114,6 +115,7 @@ export class DeferredSession {
       core.setLearningSuspended(this.learningSuspended);
       core.setAutoSpace(this.autoSpace);
       core.setTouchQuickTrigger(this.touchQuickTrigger);
+      core.setTouchKeyBindings(this.touchKeyBindings);
       // 补设九宫格：此刻还没有组合，回的指令为空，不必派发
       core.setKeypad(this.keypad);
       this.core = core;
@@ -256,6 +258,12 @@ export class DeferredSession {
   setAutoSpace(on: boolean): void {
     this.autoSpace = on;
     this.call('setAutoSpace', (c: WindCore) => c.setAutoSpace(on));
+  }
+
+  /** 触屏字符键的「键=动作」绑定（keyboard/TouchSelectKeys 产出；空串 = 不绑） */
+  setTouchKeyBindings(spec: string): void {
+    this.touchKeyBindings = spec;
+    this.call('setTouchKeyBindings', (c: WindCore) => c.setTouchKeyBindings(spec));
   }
 
   setTouchQuickTrigger(on: boolean): void {

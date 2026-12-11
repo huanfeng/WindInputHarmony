@@ -6,7 +6,7 @@ import { MemTextFile } from '../_support/memfile';
 import { UserConfig } from '../../../entry/src/main/ets/core/UserConfig';
 import { ConfigRejected, ConfigValue, ConfigValueKind } from '../../../entry/src/main/ets/settings/ItemValues';
 import { SettingItem, SettingSource } from '../../../entry/src/main/ets/settings/SettingsManifest';
-import { ConfigBackend, ConfigFieldInfo, HARDWARE_GATE, SettingsValues } from '../../../entry/src/main/ets/settings/SettingsValues';
+import { ConfigBackend, ConfigFieldInfo, HARDWARE_GATE, HARMONY_HIDDEN_KEYS, SettingsValues } from '../../../entry/src/main/ets/settings/SettingsValues';
 
 class FakeCore implements ConfigBackend {
   user = new Map<string, string>(); // 键 → TOML 字面量
@@ -135,6 +135,18 @@ describe('SettingsValues', () => {
     expect(v.visible(d, [d]), '手机形态不显示').toBe(false);
     v.desktopForm = true;
     expect(v.visible(d, [d]), '电脑形态显示').toBe(true);
+  });
+
+  // 安卓专有的设置（振动原语 / 调幅等马达调校、导航条避让）鸿蒙没有对应能力，清单共用但这边不显示
+  it('androidOnlyItemsHiddenOnHarmony', () => {
+    const { v } = make(null);
+    for (const key of ['ui.android.haptic_mode', 'ui.android.haptic_primitive', 'ui.android.nav_avoid']) {
+      expect(HARMONY_HIDDEN_KEYS.has(key), key).toBe(true);
+      const it0 = kbItem(key, 'select', 'auto');
+      expect(v.visible(it0, [it0]), key).toBe(false);
+    }
+    const shown = kbItem('ui.android.vibrate', 'toggle', true);
+    expect(v.visible(shown, [shown])).toBe(true);
   });
 
   it('customizedAndResetCoverBothSources', () => {

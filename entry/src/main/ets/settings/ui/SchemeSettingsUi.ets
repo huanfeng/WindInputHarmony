@@ -9,7 +9,7 @@
 import { RpcSchemeFormIo } from '../../ipc/RpcBackends';
 import { T9Availability, T9Toggle } from '../../keyboard/T9Availability';
 import {
-  AUX_SOURCE_LABELS, BEHAVIOR_ROWS, BehaviorRow, ChoiceEntries, InstalledSchemaInfo, KEY_AUX_FILES, KEY_SENTENCE,
+  AUX_SOURCE_LABELS, BEHAVIOR_ROWS, BehaviorRow, ChoiceEntries, InstalledSchemaInfo, KEY_AUX_FILES, KEY_SENTENCE, KEY_SPLIT,
   KEY_SHUANGPIN_LAYOUT, PUNCT_LABELS, SchemaSettingItem, SchemaSettingKind, SchemaSettingsInfo, SchemaWrite,
   SchemaWriteKind, choiceEntries, infoSummary, writeFor,
 } from '../SchemaDetailSection';
@@ -577,6 +577,20 @@ export struct SchemeSettingsPage {
           items: g.items, all: g.items, values: d.form, writer: this.writer, ver: this.ver,
           allOn: (this.propItem(d, KEY_SENTENCE) as SchemaSettingItem).value === 'true',
         })
+      }
+    } else if (g.kind === SchemeGroupKind.SPLIT) {
+      if (this.propItem(d, KEY_SPLIT) !== null) {
+        SCard() {
+          ToggleLine({
+            title: '启用切分输入',
+            detail: '满码打出后没有任何候选时，把编码切成两段，各取一个简码拼成候选（hfkn → 很可能）。' +
+              '混输方案下不生效。与整句输入同开时，顶码上屏会失效。',
+            checked: (this.propItem(d, KEY_SPLIT) as SchemaSettingItem).value === 'true',
+            onChange: (on: boolean): void => {
+              this.writeProp(writeFor(this.propItem(d, KEY_SPLIT) as SchemaSettingItem, on.toString()));
+            },
+          })
+        }
       }
     } else if (g.kind === SchemeGroupKind.MEMBERS) {
       SCard() {

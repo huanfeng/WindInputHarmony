@@ -13,6 +13,11 @@ export enum BarPane {
 /** 剪贴板建议条自动消失的时长 */
 export const SUGGESTION_TIMEOUT_MS: number = 30000;
 
+/** 设置项 ui.android.clip_suggestion_seconds → 停留毫秒（安卓 BarView.suggestionSeconds）；非正数按默认 */
+export function suggestionTimeoutMs(seconds: number): number {
+  return seconds > 0 ? seconds * 1000 : SUGGESTION_TIMEOUT_MS;
+}
+
 export const PREPARING_TEXT: string = '词库准备中…';
 export const INCOGNITO_TEXT: string = '无痕';
 

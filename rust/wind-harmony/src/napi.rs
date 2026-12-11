@@ -229,6 +229,11 @@ impl JsWindCore {
     }
 
     #[napi]
+    pub fn set_touch_key_bindings(&self, spec: String) {
+        self.inner.set_touch_key_bindings(&spec);
+    }
+
+    #[napi]
     pub fn focus_gained(&self) {
         self.inner.focus_gained();
     }

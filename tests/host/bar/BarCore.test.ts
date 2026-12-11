@@ -1,6 +1,6 @@
 // 条区三态状态机（对应安卓 keyboard/BarView.kt 的状态规则；安卓无同名单测，用例按源码注释的规则新写）
 import { describe, expect, it } from 'vitest';
-import { BarCore, BarPane } from '../../../entry/src/main/ets/bar/BarCore';
+import { BarCore, BarPane, SUGGESTION_TIMEOUT_MS, suggestionTimeoutMs } from '../../../entry/src/main/ets/bar/BarCore';
 
 describe('BarCore', () => {
   it('startsOnToolbar', () => {
@@ -108,5 +108,13 @@ describe('BarCore', () => {
     expect(BarCore.modeLabelVisible('拼', 'ni')).toBe(true);
     expect(BarCore.modeLabelVisible('', 'ni')).toBe(false);
     expect(BarCore.modeLabelVisible('拼', '')).toBe(false);
+  });
+
+  // 设置项 ui.android.clip_suggestion_seconds（安卓 BarView.suggestionSeconds）：非正数按默认 30 秒
+  it('suggestionTimeoutFollowsSetting', () => {
+    expect(suggestionTimeoutMs(10)).toBe(10000);
+    expect(suggestionTimeoutMs(120)).toBe(120000);
+    expect(suggestionTimeoutMs(0)).toBe(SUGGESTION_TIMEOUT_MS);
+    expect(suggestionTimeoutMs(-5)).toBe(SUGGESTION_TIMEOUT_MS);
   });
 });

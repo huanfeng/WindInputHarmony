@@ -99,10 +99,10 @@ title = "高级"
 segment = "tail"
 icon = "Settings"
 
-# 数据同步页整页由代码画（SyncSection），清单里只登记入口，没有设置项
+# 同步与互联页整页由代码画（SyncSection），清单里只登记入口，没有设置项
 [[page]]
 id = "sync"
-title = "数据同步"
+title = "同步与互联"
 segment = "tail"
 icon = "Backup"
 
@@ -2756,6 +2756,23 @@ options = [
 [[item]]
 page = "keyboard"
 section = "键位"
+key = "ui.android.touch_select_keys"
+source = "android"
+type = "select"
+title = "逗号句号选候选"
+summary = "有候选时，点逗号或句号选词"
+detail = "开启后有候选时，点这些键选候选而不是打标点；候选不够时仍打标点。只管触摸键盘，外接键盘不受影响。"
+default = "off"
+options = [
+  { value = "off", label = "关" },
+  { value = "comma", label = "逗号选次选" },
+  { value = "period", label = "句号选次选" },
+  { value = "comma_period", label = "逗号次选、句号三选" },
+]
+
+[[item]]
+page = "keyboard"
+section = "键位"
 key = "ui.android.bottom_row"
 source = "android"
 type = "select"
@@ -2842,6 +2859,24 @@ default = true
 [[item]]
 page = "keys"
 section = "按键反馈"
+key = "ui.android.haptic_mode"
+source = "android"
+type = "select"
+title = "振动方式"
+summary = "自动按手机能力选"
+detail = "自动：优先系统振动原语，其次调幅，最后调时长。某种方式手感弱或不振时可手动换。「系统反馈」用系统自带的按键振动，强度由系统决定。"
+enabled_when = "ui.android.haptic"
+default = "auto"
+options = [
+  { value = "auto", label = "自动" },
+  { value = "primitive", label = "振动原语" },
+  { value = "amplitude", label = "调幅脉冲" },
+  { value = "duration", label = "调时长" },
+  { value = "system", label = "系统反馈" },
+]
+[[item]]
+page = "keys"
+section = "按键反馈"
 key = "ui.android.haptic_strength"
 source = "android"
 type = "int"
@@ -2854,6 +2889,80 @@ max = 100
 step = 5
 unit = "%"
 
+[[item]]
+page = "keys"
+section = "按键反馈"
+key = "ui.android.haptic_primitive"
+source = "android"
+type = "select"
+title = "原语类型"
+summary = "振动原语方式下的手感"
+detail = "CLICK 最接近系统按键振动；TICK 更短更脆；LOW_TICK 更轻；THUD 更沉（Android 12+）。手机不支持所选类型时退回 CLICK。"
+enabled_when = "ui.android.haptic"
+default = "click"
+options = [
+  { value = "click", label = "CLICK 点击" },
+  { value = "tick", label = "TICK 轻脆" },
+  { value = "low_tick", label = "LOW_TICK 更轻" },
+  { value = "thud", label = "THUD 沉闷" },
+]
+[[item]]
+page = "keys"
+section = "按键反馈"
+key = "ui.android.haptic_pulse_ms"
+source = "android"
+type = "int"
+title = "脉冲时长"
+summary = "调幅脉冲方式下每下的时长"
+detail = "转子马达或弱马达启动慢，脉冲太短会振不起来，感觉弱时调长。"
+enabled_when = "ui.android.haptic"
+default = 12
+min = 5
+max = 60
+step = 1
+unit = "ms"
+[[item]]
+page = "keys"
+section = "按键反馈"
+key = "ui.android.haptic_wake_ms"
+source = "android"
+type = "int"
+title = "唤醒前导"
+summary = "振动前先空等的时间"
+detail = "马达闲置后第一下常被吞或偏弱，先空等几毫秒让驱动醒来，代价是振动晚几毫秒。0 为关闭。"
+enabled_when = "ui.android.haptic"
+default = 0
+min = 0
+max = 30
+step = 1
+unit = "ms"
+[[item]]
+page = "keys"
+section = "按键反馈"
+key = "ui.android.haptic_warmup"
+source = "android"
+type = "toggle"
+title = "弹出键盘时预热"
+summary = "键盘出现时先给马达一下极轻的振动"
+detail = "缓解闲置后首个按键不振。该下预热几乎无感，只在手机支持调幅时生效。"
+enabled_when = "ui.android.haptic"
+default = false
+
+[[item]]
+page = "keys"
+section = "按键反馈"
+key = "ui.android.haptic_usage"
+source = "android"
+type = "select"
+title = "振动类别"
+summary = "是否跟随系统的触摸振动设置"
+detail = "「触摸」跟随系统里触摸振动的开关与强度，系统调得低键盘也会弱；「闹钟」不受其影响，但勿扰下也会振。"
+enabled_when = "ui.android.haptic"
+default = "touch"
+options = [
+  { value = "touch", label = "触摸（跟随系统）" },
+  { value = "alarm", label = "闹钟（不受影响）" },
+]
 [[item]]
 page = "keys"
 section = "按键反馈"
@@ -2948,10 +3057,28 @@ source = "android"
 type = "toggle"
 title = "复制后提示粘贴"
 summary = "复制新内容后，候选栏出现一条粘贴建议"
-detail = "30 秒后自动消失。"
+detail = "开始输入后自动收起；没输入时的停留时间可在「高级」里调整。"
 default = true
 
 # ═══ 高级 ═══════════════════════════════════════════════════════
+
+[[item]]
+page = "advanced"
+section = "剪贴板"
+key = "ui.android.clip_suggestion_seconds"
+source = "android"
+type = "select"
+title = "粘贴建议停留时间"
+summary = "复制后建议条最长停留多久"
+detail = "错过了也可以在剪贴板历史里点选。"
+enabled_when = "ui.android.clip_suggestion"
+default = 30
+options = [
+  { value = "10", label = "10 秒" },
+  { value = "30", label = "30 秒" },
+  { value = "60", label = "1 分钟" },
+  { value = "120", label = "2 分钟" },
+]
 
 [[item]]
 page = "advanced"

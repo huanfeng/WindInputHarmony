@@ -1,11 +1,11 @@
 // 移植自安卓 app/src/test/.../settings/SchemeSettingsModelTest.kt（用例一一对应）
 import { describe, expect, it } from 'vitest';
 import {
-  BEHAVIOR_ROWS, GROUP_AUX, KEY_AUX_ENABLED, KEY_AUX_FILES, KEY_SENTENCE, KEY_SHUANGPIN_LAYOUT,
+  BEHAVIOR_ROWS, GROUP_AUX, KEY_AUX_ENABLED, KEY_AUX_FILES, KEY_SENTENCE, KEY_SHUANGPIN_LAYOUT, KEY_SPLIT,
   SchemaSettingGroup, SchemaSettingItem, SchemaSettingKind,
 } from '../../../entry/src/main/ets/settings/SchemaDetailSection';
 import {
-  GROUP_SENTENCE, GROUP_T9, SchemeGroup, SchemeGroupKind, groupMaster, groupPropKeys, groupResettable, schemeGroups,
+  GROUP_SENTENCE, GROUP_SPLIT, GROUP_T9, SchemeGroup, SchemeGroupKind, groupMaster, groupPropKeys, groupResettable, schemeGroups,
 } from '../../../entry/src/main/ets/settings/SchemeSettingsScreen';
 import { bundledManifest } from './_data';
 
@@ -38,6 +38,14 @@ describe('SchemeSettingsModel', () => {
     const sentence = prop(KEY_SENTENCE, SchemaSettingGroup.EXPERIMENTAL);
     expect(names('codetable', [...behavior, sentence])).toEqual(
       ['上屏', '匹配', '通配与 z 键', '调频', '自动造词', '英文候选', '整句输入（实验性）', '自定义行为']);
+  });
+
+  it('splitGroupAppearsOnlyWhenCoreOffersTheSwitch', () => {
+    const sentence = prop(KEY_SENTENCE, SchemaSettingGroup.EXPERIMENTAL);
+    expect(names('codetable', [...behavior, sentence])).not.toContain('切分输入（实验性）');
+    const withSplit = [...behavior, sentence, prop(KEY_SPLIT, SchemaSettingGroup.EXPERIMENTAL)];
+    expect(names('codetable', withSplit)).toContain('切分输入（实验性）');
+    expect(groupPropKeys(new SchemeGroup(GROUP_SPLIT, SchemeGroupKind.SPLIT))).toEqual(new Set([KEY_SPLIT]));
   });
 
   it('sentenceGroupCarriesTuningItems', () => {

@@ -7,7 +7,7 @@
 
 import { ItemValues, valueToString } from './ItemValues';
 import {
-  BEHAVIOR_ROWS, KEY_AUX_ENABLED, KEY_AUX_FILES, KEY_SENTENCE, KEY_SHUANGPIN_LAYOUT, SchemaSettingItem,
+  BEHAVIOR_ROWS, KEY_AUX_ENABLED, KEY_AUX_FILES, KEY_SENTENCE, KEY_SHUANGPIN_LAYOUT, KEY_SPLIT, SchemaSettingItem,
 } from './SchemaDetailSection';
 import { SectionItems, SettingItem, SettingsManifestData } from './SettingsManifest';
 
@@ -30,6 +30,9 @@ export enum SchemeGroupKind {
 
   /** 码表整句输入（实验） */
   SENTENCE,
+
+  /** 码表逆切分输入（实验）：一个开关 */
+  SPLIT,
 
   /** 混输的成员方案入口 */
   MEMBERS,
@@ -56,6 +59,7 @@ const GROUP_BASIC: string = '基本';
 const GROUP_DICTS: string = '扩展词库';
 const GROUP_BEHAVIOR: string = '自定义行为';
 export const GROUP_SENTENCE: string = '整句输入（实验性）';
+export const GROUP_SPLIT: string = '切分输入（实验性）';
 const GROUP_MEMBERS: string = '成员方案';
 
 function itemsOfGroup(groups: SectionItems[], name: string): SettingItem[] {
@@ -95,6 +99,9 @@ export function schemeGroups(engineType: string, manifest: SettingsManifestData,
   if (props.some((p: SchemaSettingItem) => p.key === KEY_SENTENCE)) {
     out.push(new SchemeGroup(GROUP_SENTENCE, SchemeGroupKind.SENTENCE, itemsOfGroup(manifestGroups, GROUP_SENTENCE)));
   }
+  if (props.some((p: SchemaSettingItem) => p.key === KEY_SPLIT)) {
+    out.push(new SchemeGroup(GROUP_SPLIT, SchemeGroupKind.SPLIT));
+  }
   if (hasDicts) {
     out.push(new SchemeGroup(GROUP_DICTS, SchemeGroupKind.DICTS));
   }
@@ -122,6 +129,9 @@ export function groupPropKeys(g: SchemeGroup): Set<string> {
   }
   if (g.kind === SchemeGroupKind.SENTENCE) {
     return new Set<string>([KEY_SENTENCE]);
+  }
+  if (g.kind === SchemeGroupKind.SPLIT) {
+    return new Set<string>([KEY_SPLIT]);
   }
   if (g.kind === SchemeGroupKind.BEHAVIOR) {
     return new Set<string>(Array.from(BEHAVIOR_ROWS.keys()));
