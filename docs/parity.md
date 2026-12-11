@@ -3,7 +3,18 @@
 **目标**：鸿蒙版完整移植安卓版全部功能；凡平台支持的，两端**行为一致**（文案、默认值、阈值、时序、边界情况）。
 本文件是对照的总账：每个功能点在哪里实现、靠什么证明一致。
 
-对照基线：WindInputAndroid `b4a588a`（2026-12-04，v0.5.4-beta.1）。安卓侧后续有改动时，按 `git log b4a588a..` 增补本表。
+对照基线：WindInputAndroid `7572c0f`（2026-12-10，v0.6.0-beta.1）。安卓侧后续有改动时，按 `git log 7572c0f..` 增补本表。
+
+## 安卓 0.6.0 新增、鸿蒙尚未跟进（2026-12-11 盘点）
+
+| 功能 | 安卓 | 状态 |
+| --- | --- | --- |
+| 设备互联：局域网剪贴板同步、互通圈与配对码、对端状态 | ClipSync*, PeerState, NotifyGate（32be9a5、9f849b4） | ⬜ Rust 绑定未暴露局域网句柄 |
+| 系统分享「发送到（清风）」、互传任意文件 | Share*, Transfer*（993f066、e16055d） | ⬜ 依赖设备互联 |
+| 同步页改版（整行点进的子页、向导每步一页）、同步密钥查看 / 复制 / 更换 | SyncKeyCard, SyncKeyModel（23c33d3、50288b0） | ⬜ 鸿蒙是改版前的同步页，可查看与复制密钥，不能更换 |
+| 未捕获异常记录（诊断信息里的崩溃段）、界面轨迹 | CrashLog, UiTrace | ⬜ |
+| 逗号句号选候选、粘贴建议停留时间、码表「切分输入」 | fef17a6、993f066、ebaf749 | ✅ 90d768e |
+| 振动高级选项（原语 / 调幅 / 唤醒 / 预热 / 类别） | 7471963 | ⛔ 安卓 Vibrator 专有调校，鸿蒙不显示（`HARMONY_HIDDEN_KEYS`） |
 
 ## 状态图例
 
@@ -38,43 +49,43 @@
 | 区 | 功能区 | 安卓参照 | 鸿蒙实现 | 阶段 | 状态 |
 | --- | --- | --- | --- | --- | --- |
 | R | Rust 绑定（WindCore 全部方法、方案包、同步句柄）+ tomlToJson、异步构造/命令 | rust/wind-android | rust/wind-harmony | 4 | ✅ wind-android/tests 全部移植（83 例）|
-| C1 | 会话层：异步构造、未就绪直通、忙时排队、补设、CoreGuard | core/DeferredSession, RustSession, CoreGuard | core/DeferredSession | 4 | 🚧 逻辑 + 11 例单测完成，待接线；CoreGuard 待移植 |
-| C2 | 数据目录：data / userRoot(mobile/…) / localRoot、出厂数据安装 | core/DataDirs, AssetsInstaller | core/DataDirs | 4 | 🚧 |
-| C3 | 键盘配置 keyboard.toml（ui.android.*） | core/UserConfig | core/UserConfig | 4 | ⬜ |
-| K1 | 布局：TOML 三级解析、26 键/123/数字/九宫格、底行改写 | keyboard/KeyboardLayout, LayoutRepository, LayoutTweaks | keyboard/layout/ | 5 | 🚧（写死的 26 键 + 数字层） |
-| K2 | 键位覆盖 keymap：解析/合并/预设/模板/func | keyboard/keymap/* | keyboard/keymap/ | 5 | ⬜ |
-| K3 | 键盘视图：命中、漂移容差、rollover、按下高亮、角标、键面 | keyboard/KeyboardView | keyboard/KeyboardView（Canvas） | 5 | ⬜ |
-| K4 | 手势：长按气泡、上/下滑、空格移光标、Shift 双击锁定 | KeyboardView, KeyPopupManager | 同上 | 5 | ⬜ |
-| K5 | 退格手势：连删/扩选/上滑清空/下滑恢复、删除撤销 | BackspaceGesture*, service/DeleteUndo | keyboard/BackspaceGesture* | 5 | ⬜ |
-| K6 | 九宫格：编码键、读法栏、左列符号、分词键 | T9*, KeyboardView | keyboard/ | 5 | ⬜ |
-| K7 | 数字键盘左列符号、单手模式、横竖屏行高、留边 | NumberSideSymbols, OneHandStrip | keyboard/ | 5 | ⬜ |
-| K8 | 反馈：振动、按键音、按键预览 | KeyHaptics | keyboard/ | 5 | ⬜ |
-| K9 | 皮肤运行时：调色板、几何、深浅色、内置皮肤、对比度 | skin/*, Palette | skin/ | 5 | ⬜ |
-| B1 | 条区三态：候选 / 剪贴板建议 / 工具栏，编码行 | BarView, CandidateBarView | bar/ | 6 | 🚧（候选 + 简易工具行） |
-| B2 | 候选栏：滚动续取、rebuilt、注释、分段、点选判据 | CandidateBarView | bar/ | 6 | 🚧 |
-| B3 | 候选长按：提示卡、操作菜单、复制 | CandidateMenuPopup | bar/ | 6 | ⬜ |
-| B4 | 工具栏钉项（11 项、最多 5 个）、词库准备中、无痕标记 | ToolbarItem, BarView | bar/ | 6 | ⬜ |
-| P1 | 快捷面板（含编辑工具栏） | panels/QuickPanelWindow | panels/ | 6 | ⬜ |
-| P2 | 键盘选择面板 | panels/KeyboardSelectWindow, KeyboardChoices | panels/ | 6 | ⬜ |
-| P3 | 展开候选面板（读法栏） | panels/ExpandedCandidatesWindow | panels/ | 6 | ⬜ |
-| P4 | 分类符号页（常用 54 + symbol_pages.toml、锁定、最近） | panels/SymbolWindow, SymbolPages | panels/ | 6 | ⬜ |
-| P5 | 表情面板（8 类 + 最近） | panels/EmojiWindow, EmojiData | panels/ | 6 | ⬜ |
-| P6 | 剪贴板面板与存储（50 条、置顶、clipboard.json） | panels/ClipboardWindow, core/ClipboardStore | panels/, core/ | 6 | ⬜ |
-| P7 | 文本编辑面板（选择模式、撤销重做） | panels/TextEditingWindow | panels/ | 6 | ⬜ |
-| I1 | 输入框适配：密码直输、数字/电话框、回车键动作、学习暂停 | service, LearningPolicy | inputmethod/ | 4 | 🚧 |
-| I2 | 组合态清理、光标前文、自动大写、自动空格、联想悬停 | service, AssocHold | inputmethod/ | 5 | 🚧 |
-| I3 | 中英键、切方案收尾、last_chinese_schema、首次方案卡片 | service | inputmethod/ | 5 | 🚧 |
-| I4 | 物理键盘（映射、吃键配对、只露条区） | HardwareKeys, service | inputmethod/ | 5 | ⬜ |
+| C1 | 会话层：异步构造、未就绪直通、忙时排队、补设、CoreGuard | core/DeferredSession, RustSession, CoreGuard | core/DeferredSession | 4 | ✅ DeferredSession 已接线（ImeController）；CoreGuard 已移植 |
+| C2 | 数据目录：data / userRoot(mobile/…) / localRoot、出厂数据安装 | core/DataDirs, AssetsInstaller | core/DataDirs | 4 | ✅ |
+| C3 | 键盘配置 keyboard.toml（ui.android.*） | core/UserConfig | core/UserConfig | 4 | ✅ |
+| K1 | 布局：TOML 三级解析、26 键/123/数字/九宫格、底行改写 | keyboard/KeyboardLayout, LayoutRepository, LayoutTweaks | keyboard/layout/ | 5 | ✅ |
+| K2 | 键位覆盖 keymap：解析/合并/预设/模板/func | keyboard/keymap/* | keyboard/keymap/ | 5 | ✅ |
+| K3 | 键盘视图：命中、漂移容差、rollover、按下高亮、角标、键面 | keyboard/KeyboardView | keyboard/KeyboardView（Canvas） | 5 | ✅（Canvas 自绘；键缝点按 TapHit） |
+| K4 | 手势：长按气泡、上/下滑、空格移光标、Shift 双击锁定 | KeyboardView, KeyPopupManager | 同上 | 5 | ✅ |
+| K5 | 退格手势：连删/扩选/上滑清空/下滑恢复、删除撤销 | BackspaceGesture*, service/DeleteUndo | keyboard/BackspaceGesture* | 5 | ✅ |
+| K6 | 九宫格：编码键、读法栏、左列符号、分词键 | T9*, KeyboardView | keyboard/ | 5 | ✅ |
+| K7 | 数字键盘左列符号、单手模式、横竖屏行高、留边 | NumberSideSymbols, OneHandStrip | keyboard/ | 5 | ✅ |
+| K8 | 反馈：振动、按键音、按键预览 | KeyHaptics | keyboard/ | 5 | ✅（振动走预置效果 + 强度；安卓的振动高级选项不移植，见平台差异） |
+| K9 | 皮肤运行时：调色板、几何、深浅色、内置皮肤、对比度 | skin/*, Palette | skin/ | 5 | ✅ |
+| B1 | 条区三态：候选 / 剪贴板建议 / 工具栏，编码行 | BarView, CandidateBarView | bar/ | 6 | ✅ |
+| B2 | 候选栏：滚动续取、rebuilt、注释、分段、点选判据 | CandidateBarView | bar/ | 6 | ✅ |
+| B3 | 候选长按：提示卡、操作菜单、复制 | CandidateMenuPopup | bar/ | 6 | ✅ |
+| B4 | 工具栏钉项（11 项、最多 5 个）、词库准备中、无痕标记 | ToolbarItem, BarView | bar/ | 6 | ✅ |
+| P1 | 快捷面板（含编辑工具栏） | panels/QuickPanelWindow | panels/ | 6 | ✅ |
+| P2 | 键盘选择面板 | panels/KeyboardSelectWindow, KeyboardChoices | panels/ | 6 | ✅ |
+| P3 | 展开候选面板（读法栏） | panels/ExpandedCandidatesWindow | panels/ | 6 | ✅ |
+| P4 | 分类符号页（常用 54 + symbol_pages.toml、锁定、最近） | panels/SymbolWindow, SymbolPages | panels/ | 6 | ✅ |
+| P5 | 表情面板（8 类 + 最近） | panels/EmojiWindow, EmojiData | panels/ | 6 | ✅ |
+| P6 | 剪贴板面板与存储（50 条、置顶、clipboard.json） | panels/ClipboardWindow, core/ClipboardStore | panels/, core/ | 6 | ✅ |
+| P7 | 文本编辑面板（选择模式、撤销重做） | panels/TextEditingWindow | panels/ | 6 | ✅（撤销 / 重做见平台差异） |
+| I1 | 输入框适配：密码直输、数字/电话框、回车键动作、学习暂停 | service, LearningPolicy | inputmethod/ | 4 | ✅（密码框见平台差异） |
+| I2 | 组合态清理、光标前文、自动大写、自动空格、联想悬停 | service, AssocHold | inputmethod/ | 5 | ✅ |
+| I3 | 中英键、切方案收尾、last_chinese_schema、首次方案卡片 | service | inputmethod/ | 5 | ✅ |
+| I4 | 物理键盘（映射、吃键配对、只露条区） | HardwareKeys, service | inputmethod/ | 5 | 🚧 按键直连引擎已做；「只接实体键盘时只露条区」未做（鸿蒙无「接了实体键盘」的查询接口） |
 | I5 | 系统子类型同步 | SchemaSubtypes | desktop/SubtypeLogic、ImeController.syncSubtype | 5 | 🚧 内置 6 个方案静态声明为子类型（电脑形态任务栏指示随方案、在任务栏菜单选了切方案）；导入方案无子类型 |
-| S1 | 设置框架：清单驱动、engine/android 双来源、恢复默认、ⓘ | settings/SettingsActivity, SettingsManifest, SettingsValues | settings/ | 7 | ⬜ |
-| S2 | 方案管理：列表/启用/排序/详情表单/复制/删除/隐藏/导入 | SchemeSettingsScreen, SchemeImport* | settings/ | 7 | ⬜ |
-| S3 | 词库：我的词条、添加、导入导出、统计；命令短语 | Dict*, PhrasesSection | settings/ | 7 | ⬜ |
-| S4 | 统计页 | StatsSection | settings/ | 7 | ⬜ |
-| S5 | 键盘侧专属页：键位编辑、数字符号、几何、皮肤、快捷来源、tooltip 分段、emoji 模块、联想学习 | Keymap*, Numpad*, Geometry, Skin, QuickSources… | settings/ | 7 | ⬜ |
-| S6 | 关于：隐私、许可、诊断、反馈、更新检查 | About, Privacy, Licenses, Diagnostics, Update* | settings/ | 7 | ⬜ |
-| S7 | 高级：日志级别、恢复默认（键盘/输入/方案） | ResetSection, SettingsReset | settings/ | 7 | ⬜ |
-| S8 | 首页引导（启用/切换/试一试）与试打页 | HomeScreen, TestPadActivity | pages/ | 7 | 🚧 |
-| Y1 | 数据同步（官方/WebDAV/S3、向导、设备、冲突、OAuth） | SyncModel, SyncSection, SyncHub, OAuthCallbackActivity | settings/sync/ | 8 | ⬜ |
+| S1 | 设置框架：清单驱动、engine/android 双来源、恢复默认、ⓘ | settings/SettingsActivity, SettingsManifest, SettingsValues | settings/ | 7 | ✅（含大屏分栏） |
+| S2 | 方案管理：列表/启用/排序/详情表单/复制/删除/隐藏/导入 | SchemeSettingsScreen, SchemeImport* | settings/ | 7 | ✅（含切分输入组） |
+| S3 | 词库：我的词条、添加、导入导出、统计；命令短语 | Dict*, PhrasesSection | settings/ | 7 | ✅ |
+| S4 | 统计页 | StatsSection | settings/ | 7 | ✅ |
+| S5 | 键盘侧专属页：键位编辑、数字符号、几何、皮肤、快捷来源、tooltip 分段、emoji 模块、联想学习 | Keymap*, Numpad*, Geometry, Skin, QuickSources… | settings/ | 7 | ✅ |
+| S6 | 关于：隐私、许可、诊断、反馈、更新检查 | About, Privacy, Licenses, Diagnostics, Update* | settings/ | 7 | ✅（更新检查渠道待定） |
+| S7 | 高级：日志级别、恢复默认（键盘/输入/方案） | ResetSection, SettingsReset | settings/ | 7 | ✅ |
+| S8 | 首页引导（启用/切换/试一试）与试打页 | HomeScreen, TestPadActivity | pages/ | 7 | ✅（分栏时收成左栏一行） |
+| Y1 | 数据同步（官方/WebDAV/S3、向导、设备、冲突、OAuth） | SyncModel, SyncSection, SyncHub, OAuthCallbackActivity | settings/sync/ | 8 | 🚧 官方 / WebDAV / S3、向导、设备、OAuth 回跳已做；安卓 0.6.0 的同步页改版与「更换同步密钥」未跟进 |
 
 ## 平台差异决定
 
@@ -85,8 +96,8 @@
 | 系统输入法子类型（API34 附加子类型） | 鸿蒙子类型只能在 `input_method_config.json` 静态声明：只列内置方案（图标是镂空单字，任务栏按单色模板画），导入的方案没有子类型、指示停在上一个 | 🔀 |
 | 设置页平板宽窗口左右分栏（SettingsLayout：非手机且宽 ≥ 600） | 同规则：Navigation 在 Split / Stack 间切换；平板与 PC / 二合一都分栏，PC 拖窄窗口退回单栏 | ✅ |
 | 长按空格「语音输入」转发给系统语音输入法 | 待查鸿蒙是否有可转发的语音输入法 | 待定 |
-| 导航条避让 `nav_avoid`、挖孔 insets | 鸿蒙由面板（Panel）承担避让；评估后决定保留或隐藏该设置项 | 待定 |
-| 更新检查：下载 APK 直链 | 鸿蒙无侧载 APK；改为检查 HAP 版本 / 应用市场，待定发布渠道 | 待定 |
+| 导航条避让 `nav_avoid`、挖孔 insets | 鸿蒙由面板（Panel）承担避让，设置项不显示（`HARMONY_HIDDEN_KEYS`） | 🔀 |
+| 更新检查：下载 APK 直链 | 发布路线已定：先直接发 HAP 试用，最终上架华为应用市场。更新检查改查 HAP 版本 / 跳应用市场，待做 | 待做 |
 | 诊断包读 logcat | 应用读不到 hilog；自维护环形日志文件后打包 | 🔀 |
 | 系统自动备份（backup_rules） | `BackupExtensionAbility` | 待定 |
 | OAuth 回跳（Custom Tabs + 自定义 scheme） | `skills.uris` 接回跳；验证码登录方式兜底 | 待定 |
@@ -179,6 +190,10 @@
 | skin/SkinSlotsTest.kt | 9 | tests/host/skin/SkinSlots.test.ts · 9 例，跳过 1 | 🚧 |
 
 ## 端到端用例对照（emu-test，同编号）
+
+**2026-12-11 全量（手机模拟器，鸿蒙 90d768e）**：PASS 308、SKIP 8、失败 3——[52]「关自动空格」两项（实得多一个空格）、
+[75]「123 → 九宫数字层」一项。单独重跑 `--only 52,75`、连同前组 `--only 50,51,52` 均全过，复现不出，记为全量连跑时的偶发
+（疑似改键盘配置后重读的时机）；再出现时优先查 kb_cmd 之后键盘是否已重读配置。
 
 鸿蒙列按 2026-12-06 在 DevEco 模拟器（API 26）上实跑 `scripts/emu-test.sh` 的结果填写（首轮失败分组修复后重跑；SKIP 补齐轮的全量一次 1 小时 48 分，其中失败的分组单独重跑后以重跑为准，备注写根因与修法）（用法、手势能力、鸿蒙特有的坑见 [e2e.md](e2e.md)）：
 ✅ 全过　❌ 有失败（备注写现象与疑似位置）　⛔ 平台不适用　⬜ 暂未覆盖（备注写原因：多数是设置页 e2e 未移植、
