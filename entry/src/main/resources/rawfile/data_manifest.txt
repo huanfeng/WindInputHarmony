@@ -1,4 +1,4 @@
-# a633632d9a154656
+# 4fb2ebd5482104ba
 assoc/assoc_bigram.txt
 charsets/blocks.yaml
 charsets/common_han.yaml
@@ -59,6 +59,7 @@ schemas/common_chars.txt
 schemas/english.schema.toml
 schemas/english/en.dict.yaml
 schemas/english/en_ext.dict.yaml
+schemas/english/en_freq.txt
 schemas/pinyin.schema.toml
 schemas/pinyin/cn_dicts/41448.dict.yaml
 schemas/pinyin/cn_dicts/8105.dict.yaml

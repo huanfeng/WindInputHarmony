@@ -34,6 +34,7 @@ describe('Notices', () => {
       ['schemas/wubi86/HeiTiZiGen.ttf', 'HeiTiZiGen.ttf'],
       ['schemas/pinyin', 'rime-frost'],
       ['schemas/english', 'rime-frost'],
+      ['schemas/english/en_freq.txt', 'google-10000-english'],
       ['opencc', 'OpenCC'],
       ['emoji', 'rime-emoji'],
       ['pinyin_map.txt', 'pinyin-data'],
