@@ -9,6 +9,7 @@ import {
 } from '../../../entry/src/main/ets/keyboard/KeyboardLogic';
 import { KEY_POPUP_EXTENT_VP, PopupKind, popupMarginVp } from '../../../entry/src/main/ets/keyboard/KeyPopupState';
 import { BackspaceBubble } from '../../../entry/src/main/ets/keyboard/BackspaceGestureMachine';
+import { KeyGeom } from '../../../entry/src/main/ets/keyboard/TouchCode';
 
 class Timer {
   constructor(public id: number, public at: number, public fn: () => void) {}
@@ -122,6 +123,20 @@ class Rec extends KeyboardViewListener {
   onSideReading(index: number): void {
     this.log.push(`reading ${index}`);
   }
+
+  /** 落点与按键的先后：`touch x,y` / `key …` / `touch off`（不进 log，免得别的用例都要改） */
+  touchLog: string[] = [];
+  geom: KeyGeom[] = [];
+  geomReports = 0;
+
+  onKeyTouch(x: number, y: number, valid: boolean): void {
+    this.touchLog.push(valid ? `touch ${x},${y}` : 'touch off');
+  }
+
+  onKeyGeometry(keys: KeyGeom[]): void {
+    this.geom = keys;
+    this.geomReports++;
+  }
 }
 
 let p: FakePlatform;
@@ -169,6 +184,40 @@ beforeEach(() => {
 });
 
 describe('KeyboardLogic', () => {
+  // 邻键纠错（安卓 KeyboardView 的 onKeyTouch / onKeyGeometry）
+  it('letter_tap_reports_down_point_around_the_key_action', () => {
+    const g = textKey('g');
+    const x = g.rect.right - 1;
+    kb.onDown(0, x, g.rect.centerY);
+    p.advance(20);
+    kb.onUp(0);
+    expect(rec.log).toEqual(['key Text(g)']);
+    expect(rec.touchLog).toEqual([`touch ${x},${g.rect.centerY}`, 'touch off']);
+  });
+
+  it('non_code_keys_report_no_touch', () => {
+    tap(actionKey(KeyActionKind.SPACE));
+    tap(actionKey(KeyActionKind.SHIFT));
+    tap(textKey('a'));
+    // ⇧ 之后的 a 是大写：键面仍是字母键，落点照报，由会话按 shifted 决定用不用
+    expect(rec.touchLog.filter((t) => t !== 'touch off').length).toBe(1);
+  });
+
+  it('geometry_lists_letter_keys_with_full_pitch_and_follows_resize', () => {
+    const before = rec.geomReports;
+    kb.setWidth(400);
+    kb.setWidth(360);
+    expect(rec.geomReports).toBeGreaterThan(before);
+    const geom = kb.codeKeyGeometry();
+    expect(rec.geom).toEqual(geom);
+    expect(geom.map((k) => k.ch).sort().join('')).toBe('abcdefghijklmnopqrstuvwxyz');
+    const q = geom.find((k) => k.ch === 'q')!;
+    const w = geom.find((k) => k.ch === 'w')!;
+    // 含键缝的整格：相邻两键的中心距 = 一个键宽
+    expect(w.cx - q.cx).toBeCloseTo(q.w, 5);
+    expect(q.cx).toBeCloseTo(textKey('q').rect.centerX, 5);
+  });
+
   it('tap_letter_reports_text_and_clears_highlight_after_min_time', () => {
     const q = textKey('q');
     kb.onDown(0, q.rect.centerX, q.rect.centerY);

@@ -6,12 +6,13 @@ import {
   SUB_SCHEME_ADVANCED,
 } from '../SettingsActivity';
 import {
-  ASSOC_SECTION, DETAIL_QUICK_SOURCES, EMOJI_SECTION, KEYMAP_SECTION, PAGE_KEYBOARD, PAGE_SCHEMA, PAGE_SYNC,
+  ASSOC_SECTION, CORRECTION_SECTION, DETAIL_QUICK_SOURCES, EMOJI_SECTION, KEYMAP_SECTION, PAGE_KEYBOARD, PAGE_SCHEMA, PAGE_SYNC,
   SECTION_QUICK_INPUT,
 } from '../SettingsScreens';
 import { AboutSection, PrivacySection } from './AboutScreens';
 import {
   AssocLearningSection, EmojiModulesSection, KeymapStatusNote, PendingSection, ResetSection, TooltipSectionsSection,
+  TouchHabitSection,
 } from './ExtraSections';
 import { DictAdd, DictOverview, DictStatsPage, DictWords } from './DictScreens';
 import { PhrasesPage } from './PhrasesScreen';
@@ -49,6 +50,11 @@ function resetBlock(a: SlotArgs) {
 @Builder
 function assocBlock(a: SlotArgs) {
   AssocLearningSection()
+}
+
+@Builder
+function touchHabitBlock(a: SlotArgs) {
+  TouchHabitSection()
 }
 
 @Builder
@@ -188,6 +194,7 @@ export function registerBuiltinSlots(): void {
 
   // 输入
   registerSlot(SlotKey.sectionBottom('input', ASSOC_SECTION), wrapBuilder(assocBlock));
+  registerSlot(SlotKey.sectionBottom('input', CORRECTION_SECTION), wrapBuilder(touchHabitBlock));
   registerSlot(SlotKey.sectionBottom('input', SECTION_QUICK_INPUT), wrapBuilder(quickEntry));
   registerSlot(SlotKey.detail('input', DETAIL_QUICK_SOURCES), wrapBuilder(quickSourcesPage));
   registerSlot(SlotKey.sectionBottom('input', EMOJI_SECTION), wrapBuilder(emojiBlock));

@@ -82,6 +82,7 @@ W1|<Q|A>|<id>|<seq>|<total>|<sliceLen>|<片段>
 | DictStatsSection | schemas、dictStats |
 | PhrasesSection | phrases、phraseSetEnabled、phraseAdd、phraseRemove、phrasesRestoreDefaults |
 | AssocLearningSection | assocHistoryCount、assocHistoryClear |
+| TouchHabitSection | touchHabitCount、touchHabitClear |
 | Diagnostics（开调试日志） | configSet(log.level) |
 
 不开放输入链路（press / candidates / selectCandidate…）：那会和键盘抢组合状态。

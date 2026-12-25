@@ -27,7 +27,7 @@ use crate::{
     InstalledSchemaInfo, KeyResult, LayoutInfo, LeadingReadingInfo, PhraseInfo, PressKey,
     QuickMixMembersInfo, SchemaDictItem, SchemaInfo, SchemaSettingsInfo, SchemeDeleteInfo,
     SchemeFormInfo, SchemeFormSet, SchemeImportInfo, SchemePreviewInfo, StatsSummaryInfo,
-    SyncHandle, TooltipSectionStateInfo, UiEventListener, UserWordPageInfo, WindCore,
+    SyncHandle, TooltipSectionStateInfo, TouchKey, UiEventListener, UserWordPageInfo, WindCore,
 };
 
 /// 反向通道的一条事件。`kind`：0=候选帧 1=隐藏候选 2=状态 3=提示，只填对应字段。
@@ -216,6 +216,16 @@ impl JsWindCore {
     #[napi]
     pub fn press(&self, key: PressKey, source: u32) -> KeyResult {
         self.inner.press(&key, source)
+    }
+
+    #[napi]
+    pub fn press_at(&self, key: PressKey, source: u32, x: f64, y: f64) -> KeyResult {
+        self.inner.press_at(&key, source, x, y)
+    }
+
+    #[napi]
+    pub fn set_key_geometry(&self, keys: Vec<TouchKey>) {
+        self.inner.set_key_geometry(&keys);
     }
 
     #[napi]
@@ -620,6 +630,16 @@ impl JsWindCore {
     #[napi]
     pub fn assoc_history_clear(&self) -> Result<f64> {
         self.inner.assoc_history_clear().map_err(rejected)
+    }
+
+    #[napi]
+    pub fn touch_habit_count(&self) -> f64 {
+        self.inner.touch_habit_count()
+    }
+
+    #[napi]
+    pub fn touch_habit_clear(&self) -> Result<f64> {
+        self.inner.touch_habit_clear().map_err(rejected)
     }
 
     // ── 词库备份 / 统计 ──

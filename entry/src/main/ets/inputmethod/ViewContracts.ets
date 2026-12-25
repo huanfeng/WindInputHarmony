@@ -12,6 +12,7 @@ import { KeyAction } from '../keyboard/KeyboardLayout';
 import { ToolbarItem } from '../keyboard/ToolbarItem';
 import { SchemaEntry } from '../core/SchemaEntry';
 import { BackspaceGestureListener } from '../keyboard/BackspaceGestureMachine';
+import { KeyGeom } from '../keyboard/TouchCode';
 
 // ── 键盘（安卓 keyboard/KeyboardView.Listener）──────────────────────
 
@@ -75,6 +76,17 @@ export abstract class KeyboardViewListener {
 
   /** 菜单抬手：index 是手指停住的那项；停在初始项或没滑进菜单为 null（作罢） */
   onLongPressOption(action: KeyAction, index: number | null): void {
+  }
+
+  /**
+   * 紧接着那一次 onKeyAction 的触点（与 onKeyGeometry 同一坐标系），供邻键纠错用；valid = false 作废。
+   * 只在点按编码键（小写字母、九宫格数字键）时报。
+   */
+  onKeyTouch(x: number, y: number, valid: boolean): void {
+  }
+
+  /** 当前层各编码键的位置；键位变了（换层、改尺寸）就重报，没有编码键的层报空表 */
+  onKeyGeometry(keys: KeyGeom[]): void {
   }
 
   /** 点了左列最底下的「自定义」格；t9 = 九宫格拼音的标点列（否则是数字键盘那一列） */

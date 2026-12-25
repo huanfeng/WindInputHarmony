@@ -314,6 +314,18 @@ impl PressKey {
     }
 }
 
+/// 触屏键盘上的一个编码键（见 [`wind_mobile::TouchKey`]）：字符、中心坐标与尺寸。单位由宿主定
+/// （鸿蒙用 vp），与 [`WindCore::press_at`] 的触点同一坐标系即可。
+#[cfg_attr(target_env = "ohos", napi_attr(object))]
+#[derive(Debug, Clone, Default)]
+pub struct TouchKey {
+    pub ch: String,
+    pub cx: f64,
+    pub cy: f64,
+    pub w: f64,
+    pub h: f64,
+}
+
 /// 按键来源：0=触摸（数字不选候选）1=物理键盘（照电脑习惯）。
 pub const SOURCE_TOUCH: u32 = 0;
 pub const SOURCE_PHYSICAL: u32 = 1;
@@ -593,6 +605,40 @@ impl WindCore {
             Some(k) => self.core.press(k, core_source(source)).into(),
             None => KeyResult::default(),
         }
+    }
+
+    /// 带触点的按键：同 [`Self::press`]，另把触点 `(x, y)` 交给邻键纠错。坐标系与
+    /// [`Self::set_key_geometry`] 报的键位一致。前置条件同 `press`。
+    pub fn press_at(&self, key: &PressKey, source: u32, x: f64, y: f64) -> KeyResult {
+        match key.to_core() {
+            Some(k) => self
+                .core
+                .press_at(k, core_source(source), x as f32, y as f32)
+                .into(),
+            None => KeyResult::default(),
+        }
+    }
+
+    /// 报当前键盘各编码键（26 键的小写字母、九宫格的数字键）的中心与尺寸（邻键纠错用）。
+    /// 布局或尺寸变了就重报，传空表 = 清除。`ch` 不是恰好一个字符的项丢弃。
+    pub fn set_key_geometry(&self, keys: &[TouchKey]) {
+        let keys = keys
+            .iter()
+            .filter_map(|k| {
+                let mut it = k.ch.chars();
+                match (it.next(), it.next()) {
+                    (Some(ch), None) => Some(wind_mobile::TouchKey {
+                        ch,
+                        cx: k.cx as f32,
+                        cy: k.cy as f32,
+                        w: k.w as f32,
+                        h: k.h as f32,
+                    }),
+                    _ => None,
+                }
+            })
+            .collect();
+        self.core.set_key_geometry(keys);
     }
 
     /// 「原样上屏」键：文本缓冲模式下进缓冲，否则 `consumed=false` 由宿主上屏。
@@ -1153,6 +1199,16 @@ impl WindCore {
     /// 清空全部方案的联想学习数据，返回删掉的条数。词频、用户词不动。
     pub fn assoc_history_clear(&self) -> Result<f64, String> {
         self.core.assoc_history_clear().map(|n| n as f64)
+    }
+
+    /// 个性化落点（「适应我的按键习惯」）已记下的按键数；模型只留最近一段，数到上限不再涨。
+    pub fn touch_habit_count(&self) -> f64 {
+        self.core.touch_habit_count() as f64
+    }
+
+    /// 清空个性化落点，返回清掉的按键数。词库、词频、联想不动。
+    pub fn touch_habit_clear(&self) -> Result<f64, String> {
+        self.core.touch_habit_clear().map(|n| n as f64)
     }
 
     // ── 词库备份 / 统计 ────────────────────────────────────────────────

@@ -77,7 +77,7 @@ describe('DeferredSession', () => {
     await ready();
     expect(log).toEqual([
       'setLearningSuspended(true)', 'setAutoSpace(false)', 'setTouchQuickTrigger(true)',
-      'setTouchKeyBindings(",=select:2")', 'setKeypad(true)',
+      'setTouchKeyBindings(",=select:2")', 'setKeypad(true)', 'setKeyGeometry([])',
     ]);
     expect(hooks.onReady).toHaveBeenCalledTimes(1);
     expect(s.ready).toBe(true);
@@ -206,6 +206,7 @@ describe('DeferredSession', () => {
       runCommandAsync: () => Promise.reject(new Error('编译失败')),
       focusGained: () => log.push('focusGained'),
       setLearningSuspended() {}, setAutoSpace() {}, setTouchQuickTrigger() {}, setTouchKeyBindings() {}, setKeypad() {},
+      setKeyGeometry() {},
     };
     const hooks: DeferredSessionHooks = {
       create: () => Promise.resolve(core),
@@ -276,6 +277,45 @@ describe('DeferredSession', () => {
     await flush();
     expect(s.busy).toBe(false);
     expect(hooks.onBusyChanged).toHaveBeenLastCalledWith(false);
+  });
+
+  it('键位：未就绪时先记下，就绪后补报；之后改了直接报', async () => {
+    const { s, ready, log } = setup();
+    s.setKeyGeometry([{ ch: 'g', cx: 10, cy: 20, w: 30, h: 40 }]);
+    await ready();
+    expect(log).toContain('setKeyGeometry([{"ch":"g","cx":10,"cy":20,"w":30,"h":40}])');
+    log.length = 0;
+    s.setKeyGeometry([]);
+    expect(log).toEqual(['setKeyGeometry([])']);
+  });
+
+  it('落点：只归紧接着的那一次触摸编码键，用过即作废', async () => {
+    const { s, ready, log } = setup();
+    await ready();
+    log.length = 0;
+    s.noteTouch(12, 34, true);
+    s.press(key, 0);
+    s.press(key, 0);
+    expect(log).toEqual(['pressAt({"kind":0,"ch":"a","shifted":false},0,12,34)', 'press({"kind":0,"ch":"a","shifted":false},0)']);
+    log.length = 0;
+    // 大写、空格、物理键盘、九宫格分词键都不带落点；九宫格数字键带
+    const cases: Array<[any, number, string]> = [
+      [{ kind: 0, ch: 'a', shifted: true }, 0, 'press'],
+      [{ kind: 1, ch: '', shifted: false }, 0, 'press'],
+      [key, 1, 'press'],
+      [{ kind: 4, ch: "'", shifted: false }, 0, 'press'],
+      [{ kind: 4, ch: '5', shifted: false }, 0, 'pressAt'],
+    ];
+    for (const [k, source, want] of cases) {
+      s.noteTouch(1, 2, true);
+      s.press(k, source);
+      expect(log.pop()!.split('(')[0]).toBe(want);
+    }
+    // 作废的落点不用
+    s.noteTouch(1, 2, true);
+    s.noteTouch(0, 0, false);
+    s.press(key, 0);
+    expect(log.pop()!.split('(')[0]).toBe('press');
   });
 
   it('submit：排队的调用失败只 reject 自己，不打断队列', async () => {

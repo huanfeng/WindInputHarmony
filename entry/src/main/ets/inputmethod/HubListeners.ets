@@ -10,6 +10,7 @@ import { KeyAction } from '../keyboard/KeyboardLayout';
 import { ToolbarItem } from '../keyboard/ToolbarItem';
 import { SchemaEntry } from '../core/SchemaEntry';
 import { BackspaceGestureListener } from '../keyboard/BackspaceGestureMachine';
+import { KeyGeom } from '../keyboard/TouchCode';
 
 /** 中枢对各 Listener 的实现（方法名与安卓 WindInputImeService 一致） */
 export interface ImeHub {
@@ -29,6 +30,8 @@ export interface ImeHub {
   longPressOptions(action: KeyAction): KeyOptions | null;
   onLongPressOption(action: KeyAction, index: number | null): void;
   onSideCustomize(t9: boolean): void;
+  onKeyTouch(x: number, y: number, valid: boolean): void;
+  onKeyGeometry(keys: KeyGeom[]): void;
   // BarView / CandidateBarView
   onToolbarAction(action: ToolbarAction): void;
   onToggleExpanded(): void;
@@ -145,6 +148,14 @@ export class HubKeyboardListener extends KeyboardViewListener {
 
   onSideCustomize(t9: boolean): void {
     this.hub.onSideCustomize(t9);
+  }
+
+  onKeyTouch(x: number, y: number, valid: boolean): void {
+    this.hub.onKeyTouch(x, y, valid);
+  }
+
+  onKeyGeometry(keys: KeyGeom[]): void {
+    this.hub.onKeyGeometry(keys);
   }
 }
 

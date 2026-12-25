@@ -211,6 +211,20 @@ export function assocLearningSummary(n: number): string {
   return n === 0 ? '还没有学到搭配' : '已学到 ' + n + ' 条搭配（联想里选过的词、常连着打的词）';
 }
 
+/** 「纠错与提示」分区名（清单里的 section），页底挂「清空按键习惯」 */
+export const CORRECTION_SECTION: string = '纠错与提示';
+
+/** 核心侧个性化落点模型的滑动窗口大小（wind-engine 的 TouchModel::WINDOW） */
+const TOUCH_HABIT_WINDOW: number = 400;
+
+/** 「清空按键习惯」行的副标题：模型只留最近一段按键，数到上限就不再涨，所以多了只说「最近的」 */
+export function touchHabitSummary(n: number): string {
+  if (n === 0) {
+    return '还没有记下按键落点';
+  }
+  return n < TOUCH_HABIT_WINDOW ? '已记下 ' + n + ' 次按键的落点' : '已记下最近 ' + TOUCH_HABIT_WINDOW + ' 次按键的落点';
+}
+
 /** 「长按候选提示」里不列的段：「完整原文」只在候选被截断时出现、「调试」是排查用的 */
 export const TOOLTIP_HIDDEN: Set<string> = new Set<string>(['完整原文', '调试']);
 

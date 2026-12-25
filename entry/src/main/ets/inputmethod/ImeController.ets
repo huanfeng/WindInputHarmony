@@ -90,6 +90,7 @@ import {
   FsClipboardFs, FsFile, FsSkinFs, MobilePaths, PrefsRecent, StatePrefs, parseToml,
 } from './PlatformIo';
 import { BackspaceGestureListener } from '../keyboard/BackspaceGestureMachine';
+import { KeyGeom } from '../keyboard/TouchCode';
 import { RpcServer } from '../ipc/RpcServer';
 import { flattenConfig } from '../settings/ConfigSnapshot';
 import { DesktopCandidateWindow } from '../desktop/DesktopCandidateWindow';
@@ -694,6 +695,8 @@ export class ImeController implements ImeHub {
 
   private wireKeyboard(kb: KeyboardModel): void {
     kb.listener = this.keyboardListener;
+    // 键位在接上监听之前就排好了，补报一次
+    this.session.setKeyGeometry(kb.codeKeyGeometry());
     kb.layoutProvider = (layer: KeyboardLayer): KeyDef[][] => this.layoutFor(layer);
     kb.addRedraw((): void => this.checkPanelSize());
   }
@@ -2180,6 +2183,14 @@ export class ImeController implements ImeHub {
     const labels = entries.map((p: SchemaLayoutPair): string => KeyboardChoices.menuLabelOf(p.schema, p.t9));
     labels.push(SWITCH_IME_LABEL);
     return new KeyOptions(labels, Math.max(this.currentEntryIndex(schemas, entries), 0));
+  }
+
+  onKeyTouch(x: number, y: number, valid: boolean): void {
+    this.session.noteTouch(x, y, valid);
+  }
+
+  onKeyGeometry(keys: KeyGeom[]): void {
+    this.session.setKeyGeometry(keys);
   }
 
   onLongPressOption(action: KeyAction, index: number | null): void {

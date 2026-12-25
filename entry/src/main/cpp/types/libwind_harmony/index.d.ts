@@ -77,6 +77,15 @@ export interface PressKey {
   shifted: boolean;
 }
 
+/** 触屏键盘上的一个编码键：字符、中心坐标与尺寸（vp，与 pressAt 的触点同一坐标系） */
+export interface TouchKey {
+  ch: string;
+  cx: number;
+  cy: number;
+  w: number;
+  h: number;
+}
+
 /** kind 0=切英文 1=选方案(index) 2=中英标点 3=全半角 4=简繁 5=重载配置 6=设双拼布局(id) */
 export interface EngineCommand {
   kind: number;
@@ -344,6 +353,10 @@ export class WindCore {
     listener: (ev: UiEvent) => void);
   keyDown(vk: number, modifiers: number): KeyResult;
   press(key: PressKey, source: number): KeyResult;
+  /** 同 press，另把触点交给邻键纠错（坐标系同 setKeyGeometry） */
+  pressAt(key: PressKey, source: number, x: number, y: number): KeyResult;
+  /** 报当前键盘各编码键（小写字母、九宫格数字键）的位置；布局或尺寸变了重报，空表 = 清除 */
+  setKeyGeometry(keys: TouchKey[]): void;
   pressLiteral(text: string): KeyResult;
   setAutoSpace(on: boolean): void;
   setTouchKeyBindings(spec: string): void;
@@ -433,6 +446,10 @@ export class WindCore {
   assocHistoryCount(): number;
   /** 返回删掉的条数 */
   assocHistoryClear(): number;
+  /** 个性化落点已记下的按键数（数到模型上限不再涨） */
+  touchHabitCount(): number;
+  /** 清空个性化落点，返回清掉的按键数 */
+  touchHabitClear(): number;
 
   /** 导出 .wdict 文本，电脑版能直接导入 */
   dictExport(schemaId: string): string;

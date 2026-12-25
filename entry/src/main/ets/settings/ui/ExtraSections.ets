@@ -1,6 +1,7 @@
 // 代码画的小区块（不在清单里，挂在注册点上）：
 // - ResetSection：高级页底部「恢复默认」三档（安卓 ResetSection.kt）
 // - AssocLearningSection：联想输入页底「学习数据」（AssocLearningSection.kt）
+// - TouchHabitSection：纠错与提示页底「学习数据」（TouchHabitSection.kt）
 // - TooltipSectionsSection：外观页「长按候选提示」逐段开关（TooltipSectionsSection.kt）
 // - EmojiModulesSection：Emoji/OpenCC 页「附加模块」（EmojiModulesSection.kt）
 // - KeymapStatusNote：键位页的 keymap.toml 状态提示（KeymapStatusNote.kt）
@@ -14,7 +15,7 @@ import { resetKeyboard, resetEngine } from '../SettingsReset';
 import { resetAllSchemes } from '../SchemesReset';
 import {
   EMOJI_ENABLED_KEY, RESET_TIERS, ResetTier, ResetTierText, TOOLTIP_HIDDEN, assocLearningSummary, keymapStatusText,
-  resetDoneText, tooltipSummary,
+  resetDoneText, tooltipSummary, touchHabitSummary,
 } from '../SettingsScreens';
 import { SettingItem } from '../SettingsManifest';
 import { NavRow, NoteCard, SCard, SmallTitle, ToggleLine, showConfirmDialog } from './SettingsChrome';
@@ -162,6 +163,55 @@ export struct AssocLearningSection {
                   const s = SettingsSession.get();
                   s.callCore<number>('assocHistoryClear', []).then((n: number): void => {
                     s.toast('已清空 ' + n + ' 条');
+                  }).catch((e: Error): void => s.toast(errText(e))).finally((): void => this.reload());
+                });
+            },
+          })
+        }
+      }
+      .width('100%')
+    }
+  }
+}
+
+// ── 按键习惯（纠错与提示页底） ─────────────────────────────────
+
+/**
+ * 「纠错与提示」页底部的学习数据：「适应我的按键习惯」记下的落点，可清空。换了握姿、换了人用，或觉得纠错
+ * 被学偏了，用户只想重置这一项——词库、词频、联想不动。写法同 AssocLearningSection。
+ */
+@Component
+export struct TouchHabitSection {
+  @State private count: number = -1;
+
+  aboutToAppear(): void {
+    this.reload();
+  }
+
+  private reload(): void {
+    SettingsSession.get().callCore<number>('touchHabitCount', []).then((n: number): void => {
+      this.count = n;
+    }).catch((e: Error): void => slog('读按键习惯条数失败：' + errText(e)));
+  }
+
+  build() {
+    if (this.count >= 0) {
+      Column({ space: 12 }) {
+        SmallTitle({ text: '学习数据' })
+        SCard() {
+          NavRow({
+            title: '清空按键习惯',
+            summary: touchHabitSummary(this.count),
+            icon: SettingsSymbols.clear,
+            onTap: (): void => {
+              if (this.count <= 0) {
+                return;
+              }
+              showConfirmDialog(this.getUIContext(), '清空按键习惯',
+                '记下的按键落点全部删除，之后从头学起，不能恢复。词库、词频、联想不受影响。', '清空', (): void => {
+                  const s = SettingsSession.get();
+                  s.callCore<number>('touchHabitClear', []).then((): void => {
+                    s.toast('已清空按键习惯');
                   }).catch((e: Error): void => s.toast(errText(e))).finally((): void => this.reload());
                 });
             },

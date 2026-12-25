@@ -5,7 +5,7 @@ import { ItemValues } from '../../../entry/src/main/ets/settings/ItemValues';
 import { SettingItem, SettingSource } from '../../../entry/src/main/ets/settings/SettingsManifest';
 import {
   HomeSummaryState, ResetTier, groupByCard, pageResetText, pageSummary, resetDoneText, sectionSummary,
-  APP_MARKET_URI, statsOff, visibleSections,
+  APP_MARKET_URI, statsOff, touchHabitSummary, visibleSections,
 } from '../../../entry/src/main/ets/settings/SettingsScreens';
 import { bundledManifest } from './_data';
 
@@ -65,6 +65,13 @@ function toggle(key: string, title: string): SettingItem {
 }
 
 describe('SettingsScreens', () => {
+  // 移植自安卓 TouchHabitSummaryTest.kt：没学过、学了一些、数到模型上限三种说法
+  it('touchHabitSummary_wording', () => {
+    expect(touchHabitSummary(0)).toBe('还没有记下按键落点');
+    expect(touchHabitSummary(37)).toBe('已记下 37 次按键的落点');
+    expect(touchHabitSummary(400)).toBe('已记下最近 400 次按键的落点');
+  });
+
   it('sectionSummaryMasterOff', () => {
     const v = new FakeValues();
     const items = [toggle('m', '模糊音'), toggle('a', 'zh ↔ z')];

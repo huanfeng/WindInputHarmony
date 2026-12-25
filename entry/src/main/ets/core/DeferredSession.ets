@@ -18,8 +18,9 @@
 
 import type {
   CandidateMenuItemInfo, CandidateTooltipInfo, CandidateWindow, EngineCommand, KeyResult, LayoutInfo,
-  LeadingReadingInfo, PressKey, SchemaInfo, WindCore,
+  LeadingReadingInfo, PressKey, SchemaInfo, TouchKey, WindCore,
 } from 'libwind_harmony.so';
+import { KeyGeom } from '../keyboard/TouchCode';
 
 /** 引擎命令 kind（同 index.d.ts EngineCommand） */
 export const CMD_ENGLISH = 0;
@@ -72,6 +73,31 @@ class ReadyWaiter {
   }
 }
 
+/** 按键来源：触摸（同 index.d.ts press 的 source） */
+const SOURCE_TOUCH = 0;
+const KEY_KIND_CHAR = 0;
+const KEY_KIND_KEYPAD = 4;
+
+/** 带落点交给邻键纠错的按键：没按 Shift 的小写字母、九宫格的数字键 2–9 */
+function isTouchCodeKey(key: PressKey): boolean {
+  if (key.ch.length !== 1) {
+    return false;
+  }
+  if (key.kind === KEY_KIND_CHAR) {
+    return !key.shifted && key.ch >= 'a' && key.ch <= 'z';
+  }
+  return key.kind === KEY_KIND_KEYPAD && key.ch >= '2' && key.ch <= '9';
+}
+
+function toTouchKeys(keys: KeyGeom[]): TouchKey[] {
+  const out: TouchKey[] = [];
+  for (const k of keys) {
+    const t: TouchKey = { ch: k.ch, cx: k.cx, cy: k.cy, w: k.w, h: k.h };
+    out.push(t);
+  }
+  return out;
+}
+
 export class DeferredSession {
   private hooks: DeferredSessionHooks;
   private core: WindCore | null = null;
@@ -89,6 +115,12 @@ export class DeferredSession {
   private touchQuickTrigger: boolean = false;
   private touchKeyBindings: string = '';
   private keypad: boolean = false;
+  /** 键盘报上来的编码键位置；键盘先于核心就绪，就绪后补报 */
+  private keyGeometry: KeyGeom[] = [];
+  /** 紧接着那一次 press 的触点（noteTouch 报的）；touchValid 为 false 时没有 */
+  private touchX: number = 0;
+  private touchY: number = 0;
+  private touchValid: boolean = false;
   /** 候选是否带编码注释（决定走 candidates 还是 candidatesWithComments） */
   candidateComments: boolean = false;
 
@@ -118,6 +150,7 @@ export class DeferredSession {
       core.setTouchKeyBindings(this.touchKeyBindings);
       // 补设九宫格：此刻还没有组合，回的指令为空，不必派发
       core.setKeypad(this.keypad);
+      core.setKeyGeometry(toTouchKeys(this.keyGeometry));
       this.core = core;
       this.hooks.onReady(core);
       this.settleWaiters(null);
@@ -299,12 +332,28 @@ export class DeferredSession {
   // ── 按键与选词：未就绪 / 忙 → null（交还宿主） ─────────────────
 
   press(key: PressKey, source: number): KeyResult | null {
+    // 落点只归紧接着的这一次按键，不管用没用上都作废
+    const touched = this.touchValid && source === SOURCE_TOUCH && isTouchCodeKey(key);
+    this.touchValid = false;
     const core = this.core;
     if (this.busy || core === null) {
       this.hooks.onBypass(core === null ? BypassReason.NOT_READY : BypassReason.BUSY);
       return null;
     }
-    return core.press(key, source);
+    return touched ? core.pressAt(key, source, this.touchX, this.touchY) : core.press(key, source);
+  }
+
+  /** 报紧接着那一次 press 的触点（与 setKeyGeometry 同一坐标系）；valid = false 作废 */
+  noteTouch(x: number, y: number, valid: boolean): void {
+    this.touchX = x;
+    this.touchY = y;
+    this.touchValid = valid;
+  }
+
+  /** 报当前键盘各编码键的位置（邻键纠错用）；未就绪时先记下，就绪后补报 */
+  setKeyGeometry(keys: KeyGeom[]): void {
+    this.keyGeometry = keys;
+    this.call('setKeyGeometry', (c: WindCore) => c.setKeyGeometry(toTouchKeys(keys)));
   }
 
   pressLiteral(text: string): KeyResult | null {

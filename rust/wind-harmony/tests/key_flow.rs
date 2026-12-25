@@ -10,7 +10,7 @@ use wind_harmony::{
     ConfigValue, EngineCommand, GROUP_BEHAVIOR, GROUP_CODE_TABLE, GROUP_EXPERIMENTAL, InputStatus,
     KEY_BACKSPACE, KEY_ENTER, KEY_KEYPAD, KEY_SPACE, KeyResult, OP_COMMIT, OP_MOVE_CURSOR,
     OP_REPLACE_BACKWARD, OP_SET_COMPOSITION, PressKey, SETTING_BOOL, SETTING_CHOICE, SOURCE_TOUCH,
-    UiEventListener, WindCore,
+    TouchKey, UiEventListener, WindCore,
 };
 
 #[derive(Default)]
@@ -348,7 +348,9 @@ fn candidate_update_carries_preedit_and_paging() {
 /// e2e [22]→[23] 实测切一个来回后逗号、句号都变成半角
 #[test]
 fn chinese_punct_survives_english_schema_round_trip() {
-    let Some((core, rec, _env)) = setup_exclusive("chinese_punct_survives_english_schema_round_trip") else {
+    let Some((core, rec, _env)) =
+        setup_exclusive("chinese_punct_survives_english_schema_round_trip")
+    else {
         return;
     };
     // SelectSchema 的 index = schemas() 里的位置
@@ -366,7 +368,13 @@ fn chinese_punct_survives_english_schema_round_trip() {
     core.key_down(VK_A, 0);
     core.key_down(VK_SPACE, 0);
     settle();
-    let first = rec.status.lock().unwrap().last().cloned().expect("有状态推送");
+    let first = rec
+        .status
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("有状态推送");
     assert!(first.chinese_punct, "新核心应是中文标点：{first:?}");
     rec.status.lock().unwrap().clear();
     // 有编码时切：键盘先回车把编码原文上屏（settleBeforeSwitch），再切方案
@@ -382,8 +390,17 @@ fn chinese_punct_survives_english_schema_round_trip() {
     settle();
     core.run_command(&select(chinese));
     settle();
-    let last = rec.status.lock().unwrap().last().cloned().expect("有状态推送");
-    assert!(last.chinese_mode && !last.latin_input, "回到中文方案：{last:?}");
+    let last = rec
+        .status
+        .lock()
+        .unwrap()
+        .last()
+        .cloned()
+        .expect("有状态推送");
+    assert!(
+        last.chinese_mode && !last.latin_input,
+        "回到中文方案：{last:?}"
+    );
     assert!(last.chinese_punct, "回到中文方案后应仍是中文标点：{last:?}");
 }
 
@@ -2043,4 +2060,75 @@ fn apply_scheme_form_rejects_malformed_value() {
         },
     };
     assert!(core.apply_scheme_form("pinyin", &[bad], &[]).is_err());
+}
+
+/// 26 键字母区的键位（vp）：三行，每键 36×54，第 2、3 行各缩进半个、一个半键。
+fn qwerty_vp() -> Vec<TouchKey> {
+    let rows = [("qwertyuiop", 0.0), ("asdfghjkl", 0.5), ("zxcvbnm", 1.5)];
+    let mut keys = Vec::new();
+    for (r, (row, indent)) in rows.iter().enumerate() {
+        for (i, ch) in row.chars().enumerate() {
+            keys.push(TouchKey {
+                ch: ch.to_string(),
+                cx: (indent + i as f64 + 0.5) * 36.0,
+                cy: (r as f64 + 0.5) * 54.0,
+                w: 36.0,
+                h: 54.0,
+            });
+        }
+    }
+    keys
+}
+
+/// 邻键纠错的触点通道经绑定层走得通：报了键位之后，g 按在靠 h 的边上再打 ao，候选里有「好」；
+/// 按在 g 键正中则没有。打过的按键记进按键习惯，可清空。键位表里多字符的项被丢弃而不是报错。
+#[test]
+fn press_at_recalls_neighbor_key_word() {
+    let Some((core, _rec, _env)) = setup_exclusive("touch_at") else {
+        return;
+    };
+    let Some(idx) = core.schemas().iter().position(|s| s.id == "pinyin") else {
+        eprintln!("跳过：未安装全拼方案");
+        return;
+    };
+    core.run_command(&EngineCommand::select_schema(idx as u32));
+    settle();
+    let mut keys = qwerty_vp();
+    keys.push(TouchKey {
+        ch: "ab".to_string(),
+        ..TouchKey::default()
+    });
+    core.set_key_geometry(&keys);
+    let tap = |ch: char, dx: f64| {
+        let k = keys.iter().find(|k| k.ch == ch.to_string()).unwrap();
+        core.press_at(
+            &PressKey::char(&ch.to_string(), false),
+            SOURCE_TOUCH,
+            k.cx + dx * k.w,
+            k.cy,
+        )
+    };
+    for ch in "gao".chars() {
+        assert!(tap(ch, 0.0).consumed);
+    }
+    assert!(
+        !items_now(&core).iter().any(|t| t == "好"),
+        "按在正中不该纠：{:?}",
+        items_now(&core)
+    );
+    for _ in 0..3 {
+        core.press(&PressKey::of(KEY_BACKSPACE), SOURCE_TOUCH);
+    }
+    tap('g', 0.45);
+    tap('a', 0.0);
+    tap('o', 0.0);
+    let items = items_now(&core);
+    assert!(items.iter().any(|t| t == "好"), "应纠出「好」：{items:?}");
+    assert!(items.iter().any(|t| t == "高"), "原读法仍在：{items:?}");
+
+    // 上屏后这几键才算数；清空后归零
+    core.press(&PressKey::of(KEY_SPACE), SOURCE_TOUCH);
+    assert!(core.touch_habit_count() > 0.0);
+    assert!(core.touch_habit_clear().is_ok());
+    assert_eq!(core.touch_habit_count(), 0.0);
 }

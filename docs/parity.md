@@ -16,6 +16,15 @@
 | 逗号句号选候选、粘贴建议停留时间、码表「切分输入」 | fef17a6、993f066、ebaf749 | ✅ 90d768e |
 | 振动高级选项（原语 / 调幅 / 唤醒 / 预热 / 类别） | 7471963 | ⛔ 安卓 Vibrator 专有调校，鸿蒙不显示（`HARMONY_HIDDEN_KEYS`） |
 
+## 安卓 0.6.0 之后新增
+
+| 功能 | 安卓 | 状态 |
+| --- | --- | --- |
+| 按键纠错：把编码键（26 键字母、九宫格数字键）的位置与每次按键的落点交给核心；设置里的开关、强度、码表空码、漏键与多键、适应按键习惯、九宫格；「清空按键习惯」 | 6802826 … e0e045e（`onKeyTouch` / `onKeyGeometry`、`TouchHabitSection.kt`） | 🚧 `keyboard/TouchCode.ets`、`KeyboardLogic.codeKeyGeometry`、`DeferredSession.noteTouch / setKeyGeometry`、`TouchHabitSection`；证据：host `TouchCode.test.ts`、`KeyboardLogic.test.ts`（letter_tap_reports… 等三条）、`DeferredSession.test.ts`（键位、落点两条）、Rust `key_flow.rs::press_at_recalls_neighbor_key_word`；模拟器用例未补 |
+
+平台差异：坐标用 vp（安卓是像素），核心按键尺寸归一，结果相同。键缝里的点按，鸿蒙仍归同一行中心最近的键
+（安卓按矩形边最近），未对齐。
+
 ## 状态图例
 
 | 标记 | 含义 |

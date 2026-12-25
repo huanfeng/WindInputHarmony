@@ -419,6 +419,10 @@ export function callCore(core: WindCore, name: string, a: Object[]): Object | nu
       return core.assocHistoryCount();
     case 'assocHistoryClear':
       return core.assocHistoryClear();
+    case 'touchHabitCount':
+      return core.touchHabitCount();
+    case 'touchHabitClear':
+      return core.touchHabitClear();
     // 词库
     case 'dictExport':
       return core.dictExport(aStr(a, 0));

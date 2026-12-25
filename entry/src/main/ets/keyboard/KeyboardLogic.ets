@@ -20,6 +20,7 @@ import { KeyTemplate, LocalDateTime } from './keymap/KeyTemplate';
 import { Punct } from './Punct';
 import { symbolActionFor } from './SymbolAction';
 import { HitRect, shouldCancelOnMove, tapMargin } from './TapHit';
+import { KeyGeom, touchCodeChar } from './TouchCode';
 import { BackspaceGestureListener } from './BackspaceGestureMachine';
 import { BackspaceGesture, BackspaceHost, BubbleBounds } from './BackspaceGesture';
 import { KeyPopupState, RectF, clampNum } from './KeyPopupState';
@@ -913,6 +914,27 @@ export class KeyboardLogic {
       }
     }
     this._sideRect = this.computeSideRect(width);
+    const l = this.listener;
+    if (l !== null) {
+      l.onKeyGeometry(this.codeKeyGeometry());
+    }
+  }
+
+  /**
+   * 当前层打编码的键的位置：26 键的小写字母，或九宫格的数字键（2–9）。尺寸取含键缝的整格：
+   * 相邻两键的中心距恰为一个键宽，核心按键尺寸归一时才不走样。
+   */
+  codeKeyGeometry(): KeyGeom[] {
+    const gapV = KeyboardDimens.keyGapVPx(1);
+    const out: KeyGeom[] = [];
+    for (const b of this.keyBounds) {
+      const c = touchCodeChar(b.key.action.kind, b.key.action.value);
+      if (c !== null) {
+        out.push(new KeyGeom(c, b.rect.centerX, b.rect.centerY, b.rect.width + 2 * this.keyGap,
+          b.rect.height + 2 * gapV));
+      }
+    }
+    return out;
   }
 
   private computeSideRect(width: number): RectF | null {
@@ -1525,7 +1547,15 @@ export class KeyboardLogic {
       }
       this.resetSingleShift(key);
     } else if (key !== null && !skipTap) {
+      // 编码键带上按下的落点（邻键纠错用），发完作废，免得被下一次不带落点的按键用上
+      const touched = l !== null && touchCodeChar(key.action.kind, key.action.value) !== null;
+      if (l !== null && touched) {
+        l.onKeyTouch(this.downX, this.downY, true);
+      }
       this.handleKey(key);
+      if (l !== null && touched) {
+        l.onKeyTouch(0, 0, false);
+      }
     }
   }
 
