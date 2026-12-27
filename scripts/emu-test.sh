@@ -1133,6 +1133,7 @@ source "$ROOT/scripts/emu-cases/schema-import.sh"
 source "$ROOT/scripts/emu-cases/settings-pages.sh"
 source "$ROOT/scripts/emu-cases/keyboard-select.sh"
 source "$ROOT/scripts/emu-cases/misc.sh"
+source "$ROOT/scripts/emu-cases/touch-proximity.sh"
 
 # ── 收尾（[14] 放最后）──
 section "[14] 跑完不改变活跃方案"
