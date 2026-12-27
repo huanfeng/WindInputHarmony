@@ -24,19 +24,22 @@ use crate::desktop_candidate::{DesktopCandidateRenderer, Glyphs};
 use crate::{
     CandidateMenuItemInfo, CandidateTooltipInfo, CandidateUpdate, CandidateWindow, ConfigField,
     ConfigValue, DailyTotalInfo, DictImportInfo, EmojiModuleInfo, EngineCommand, InputStatus,
-    InstalledSchemaInfo, KeyResult, LayoutInfo, LeadingReadingInfo, PhraseInfo, PressKey,
-    QuickMixMembersInfo, SchemaDictItem, SchemaInfo, SchemaSettingsInfo, SchemeDeleteInfo,
-    SchemeFormInfo, SchemeFormSet, SchemeImportInfo, SchemePreviewInfo, StatsSummaryInfo,
-    SyncHandle, TooltipSectionStateInfo, TouchKey, UiEventListener, UserWordPageInfo, WindCore,
+    InstalledSchemaInfo, KeyResult, LayoutInfo, LeadingReadingInfo, NoticeKind, PhraseInfo,
+    PressKey, QuickMixMembersInfo, SchemaDictItem, SchemaInfo, SchemaSettingsInfo,
+    SchemeDeleteInfo, SchemeFormInfo, SchemeFormSet, SchemeImportInfo, SchemePreviewInfo,
+    StatsSummaryInfo, SyncHandle, TooltipSectionStateInfo, TouchKey, UiEventListener,
+    UserWordPageInfo, WindCore,
 };
 
 /// 反向通道的一条事件。`kind`：0=候选帧 1=隐藏候选 2=状态 3=提示，只填对应字段。
+/// `notice_kind`（仅提示）：0=当前输入状态 1=一般 2=成功 3=出错。
 #[napi(object)]
 pub struct UiEvent {
     pub kind: u32,
     pub candidates: Option<CandidateUpdate>,
     pub status: Option<InputStatus>,
     pub text: Option<String>,
+    pub notice_kind: Option<u32>,
 }
 
 type Listener = ThreadsafeFunction<UiEvent, Unknown<'static>, UiEvent, Status, false>;
@@ -60,6 +63,7 @@ impl UiEventListener for TsfnListener {
             candidates: Some(update),
             status: None,
             text: None,
+            notice_kind: None,
         });
     }
 
@@ -69,6 +73,7 @@ impl UiEventListener for TsfnListener {
             candidates: None,
             status: None,
             text: None,
+            notice_kind: None,
         });
     }
 
@@ -78,15 +83,22 @@ impl UiEventListener for TsfnListener {
             candidates: None,
             status: Some(status),
             text: None,
+            notice_kind: None,
         });
     }
 
-    fn on_toast(&self, text: String) {
+    fn on_notice(&self, kind: NoticeKind, text: String) {
         self.send(UiEvent {
             kind: 3,
             candidates: None,
             status: None,
             text: Some(text),
+            notice_kind: Some(match kind {
+                NoticeKind::Status => 0,
+                NoticeKind::Info => 1,
+                NoticeKind::Success => 2,
+                NoticeKind::Error => 3,
+            }),
         });
     }
 }

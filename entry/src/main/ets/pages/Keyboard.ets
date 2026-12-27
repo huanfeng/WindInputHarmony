@@ -3,7 +3,8 @@
 //
 // 自上而下：顶部透明余量（键区气泡、上滑气泡伸到这里；余量不在面板的输入热区里，触摸落到宿主）
 // → 条区（面板让位时隐藏）→ 面板区（键盘 / 各面板；单手时一侧让出一条）→ 底部留空。
-// 最上层叠两层覆盖：键区气泡层（不接触摸）、候选长按卡片层（有卡片时拦触摸，点外面只收起）。
+// 最上层叠三层覆盖：提示行（条区顶上的一行细字，不接触摸）、键区气泡层（不接触摸）、
+// 候选长按卡片层（有卡片时拦触摸，点外面只收起）。
 import { ImeController } from '../inputmethod/ImeController';
 import { InputRootModel, PanelKind, ROOT_KEY } from '../inputmethod/InputRootModel';
 import { KeyboardModel } from '../keyboard/KeyboardModel';
@@ -12,6 +13,7 @@ import { KeyboardPopupLayer } from '../keyboard/KeyboardPopupLayer';
 import { cssColor } from '../keyboard/KeyIcons';
 import { KeyVibrator } from '../keyboard/KeyVibrator';
 import { OneHandStrip } from '../keyboard/OneHandStrip';
+import { noticeWarnColor } from '../keyboard/NoticeQueue';
 import { BarView } from '../bar/BarView';
 import { TextMeasurer } from '../bar/TextMeasurer';
 import { DESKTOP_CANDIDATE_KEY, DesktopCandidateModel, DesktopMenuItem } from '../desktop/DesktopCandidateModel';
@@ -120,7 +122,7 @@ struct Keyboard {
     TextMeasurer.uiReady();
     this.desk.uiReady = true;
     ImeController.get().onKeyboardUiReady();
-    // 引擎提示：输入法进程没有 Activity，经本页的 UIContext 弹 Toast（安卓是系统 Toast）
+    // 键盘没显示时的提示：输入法进程没有 Activity，经本页的 UIContext 弹 Toast（安卓是系统 Toast）
     ImeController.get().toastSink = (text: string): void => {
       try {
         this.getUIContext().getPromptAction().showToast({ message: text, duration: 1500 });
@@ -228,6 +230,39 @@ struct Keyboard {
     .border({ width: 0.5, color: this.desk.menuDark ? '#33FFFFFF' : '#1F000000' })
   }
 
+  /**
+   * 键盘内提示：条区顶上的一行细字，与编码行同一位置、同一高度（安卓 keyboard/NoticeLine.kt）。
+   * 不打字时那一行是空的，所以不占新高度、不挡按键；有编码时靠右、最多占一半宽。叠在条区与面板区外层：
+   * 面板打开时条区会隐藏，放在条区里就看不到了。
+   */
+  @Builder
+  noticeLine() {
+    Row() {
+      Text(this.root.noticeText)
+        .id('notice_line')
+        // 按 vp 不按 fp，且按行高收字号：与编码行同理，系统大字体下不能被裁
+        .fontSize(`${Math.min(12, (this.root.bar.preeditHeight - 2) / 1.2)}vp`)
+        .fontColor(cssColor(this.root.noticeWarn ? noticeWarnColor(this.root.bar.palette.barBackground) :
+          this.root.bar.palette.text))
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .ellipsisMode(EllipsisMode.CENTER)
+        .textAlign(TextAlign.Center)
+        .height('100%')
+        .padding({ left: 8, right: 8 })
+        .borderRadius(6)
+        // 底色与条区相同：盖住底下的页码、图标圆托，字才看得清
+        .backgroundColor(cssColor(this.root.bar.palette.barBackground))
+        .constraintSize({ maxWidth: this.root.noticeBesidePreedit ? '50%' : '100%' })
+        .hitTestBehavior(HitTestMode.None)
+    }
+    .position({ x: this.root.sideGapVp, y: this.root.popupMarginVp })
+    .width(this.root.screenWidthVp - this.root.sideGapVp * 2)
+    .height(this.root.bar.preeditHeight)
+    .justifyContent(this.root.noticeBesidePreedit ? FlexAlign.End : FlexAlign.Center)
+    .hitTestBehavior(HitTestMode.None)
+  }
+
   @Builder
   keyboardRoot() {
     Stack({ alignContent: Alignment.TopStart }) {
@@ -265,6 +300,9 @@ struct Keyboard {
       }
       .width('100%')
 
+      if (this.root.noticeText.length > 0 && !this.root.hardKeyboardOnly) {
+        this.noticeLine()
+      }
       if (this.root.activePanel === PanelKind.KEYBOARD) {
         ForEach([this.root.epoch], (e: number) => {
           KeyboardPopupLayer({ model: this.root.keyboard })

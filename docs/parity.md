@@ -21,6 +21,10 @@
 | 功能 | 安卓 | 状态 |
 | --- | --- | --- |
 | 按键纠错：把编码键（26 键字母、九宫格数字键）的位置与每次按键的落点交给核心；设置里的开关、强度、码表空码、漏键与多键、适应按键习惯、九宫格；「清空按键习惯」 | 6802826 … e0e045e（`onKeyTouch` / `onKeyGeometry`、`TouchHabitSection.kt`） | ✅ `keyboard/TouchCode.ets`、`KeyboardLogic.codeKeyGeometry`、`DeferredSession.noteTouch / setKeyGeometry`、`TouchHabitSection`；证据：host `TouchCode.test.ts`、`KeyboardLogic.test.ts`（letter_tap_reports… 等三条）、`DeferredSession.test.ts`（键位、落点两条）、Rust `key_flow.rs::press_at_recalls_neighbor_key_word`、模拟器 [98]（`emu-cases/touch-proximity.sh`）；设置页的「清空按键习惯」未在模拟器上点过 |
+| 键盘内提示：键盘开着时提示写在条区顶上的一行细字里，不弹 Toast 压住按键；切方案、中英、标点等键面看得到的状态不再提示；操作结果立即显示，出错用警示色；键盘收起、只用物理键盘、电脑形态时仍弹 Toast | 7230795 | ✅ `keyboard/NoticeQueue.ets`、`pages/Keyboard.ets` 的提示行；绑定层提示事件带类别（`noticeKind`）；host 单测 `NoticeQueue.test.ts`、模拟器 [99]（`emu-cases/keyboard-notice.sh`） |
+
+键盘内提示的平台差异：鸿蒙端目前只有引擎提示与撤销 / 重做 / 语音三处会提示，没有剪贴板同步与互传的后台消息，
+合并计数、延后显示的规则已随队列移植但暂无来源；提示行未接读屏的实时播报。
 
 平台差异：坐标用 vp（安卓是像素），核心按键尺寸归一，结果相同。键缝里的点按，鸿蒙仍归同一行中心最近的键
 （安卓按矩形边最近），未对齐。

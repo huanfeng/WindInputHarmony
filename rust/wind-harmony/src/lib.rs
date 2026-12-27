@@ -38,6 +38,8 @@ pub mod toml_text;
 
 pub use scheme::{SchemeDeleteInfo, SchemeImportInfo, SchemePreviewInfo};
 pub use sync::SyncHandle;
+/// 提示的类别，从核心原样透出
+pub use wind_mobile::NoticeKind;
 
 #[cfg(target_env = "ohos")]
 use napi_derive_ohos::napi as napi_attr;
@@ -465,7 +467,8 @@ pub trait UiEventListener: Send + Sync {
     fn on_candidates(&self, update: CandidateUpdate);
     fn on_hide_candidates(&self);
     fn on_status(&self, status: InputStatus);
-    fn on_toast(&self, text: String);
+    /// 一次性提示；`kind` 由核心给出，键盘开着时哪些要显示由宿主按类别定
+    fn on_notice(&self, kind: NoticeKind, text: String);
 }
 
 struct ListenerSink(Arc<dyn UiEventListener>);
@@ -483,8 +486,8 @@ impl MobileEventSink for ListenerSink {
         self.0.on_status(status.into());
     }
 
-    fn on_toast(&self, text: String) {
-        self.0.on_toast(text);
+    fn on_notice(&self, kind: NoticeKind, text: String) {
+        self.0.on_notice(kind, text);
     }
 }
 

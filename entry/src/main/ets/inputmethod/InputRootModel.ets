@@ -65,6 +65,11 @@ export class InputRootModel {
   systemInsetVp: number = 0;
   /** 面板底色（ARGB） */
   background: number = 0xFFFFFFFF;
+  /** 键盘内提示（条区顶上的一行细字）；空 = 不显示。排队规则见 keyboard/NoticeQueue */
+  noticeText: string = '';
+  noticeWarn: boolean = false;
+  /** 编码行正显示着：提示靠右让开编码，最多占一半宽 */
+  noticeBesidePreedit: boolean = false;
   /** 屏宽（vp），单手条宽按它的比例算 */
   screenWidthVp: number = 360;
 

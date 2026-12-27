@@ -1083,7 +1083,7 @@ before="$(get_pad_text)"
 swipe_xy "${KX[BS]}" "${KY[BS]}" "${KX[BS]}" $(( KY[BS] - ROWPX * 2 )) 800 0.6
 check "退格上滑删光标前（光标在末尾 = 全删）" "" "$(get_pad_text)"
 # 编辑面板撤销 / 重做：平台差异。安卓发 Ctrl+Z / Ctrl+Shift+Z；鸿蒙 InputClient 不能向宿主发按键，
-# ExtendAction 只有全选 / 剪切 / 复制 / 粘贴（实测硬发 1、2 宿主无反应），按钮只弹「此输入框不支持撤销」
+# ExtendAction 只有全选 / 剪切 / 复制 / 粘贴（实测硬发 1、2 宿主无反应），按钮只提示「此输入框不支持撤销」（见 [99]）
 echo "  ${C}SKIP${N}  撤销找回 / 重做再删：鸿蒙输入法无撤销通道（ExtendAction 无 UNDO/REDO），before='$before'"
 SKIPPED=$((SKIPPED + 1))
 reset_pad
@@ -1134,6 +1134,7 @@ source "$ROOT/scripts/emu-cases/settings-pages.sh"
 source "$ROOT/scripts/emu-cases/keyboard-select.sh"
 source "$ROOT/scripts/emu-cases/misc.sh"
 source "$ROOT/scripts/emu-cases/touch-proximity.sh"
+source "$ROOT/scripts/emu-cases/keyboard-notice.sh"
 
 # ── 收尾（[14] 放最后）──
 section "[14] 跑完不改变活跃方案"

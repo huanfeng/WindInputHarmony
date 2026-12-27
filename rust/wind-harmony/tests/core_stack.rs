@@ -9,7 +9,7 @@ impl UiEventListener for Quiet {
     fn on_candidates(&self, _: wind_harmony::CandidateUpdate) {}
     fn on_hide_candidates(&self) {}
     fn on_status(&self, _: wind_harmony::InputStatus) {}
-    fn on_toast(&self, _: String) {}
+    fn on_notice(&self, _kind: wind_harmony::NoticeKind, _: String) {}
 }
 
 fn data_dir() -> String {

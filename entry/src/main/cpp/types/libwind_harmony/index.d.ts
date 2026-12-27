@@ -327,12 +327,14 @@ export interface DictImportInfo {
   sections: DictImportSectionInfo[];
 }
 
-/** 反向通道事件：kind 0=候选帧(candidates) 1=隐藏候选 2=状态(status) 3=提示(text) */
+/** 反向通道事件：kind 0=候选帧(candidates) 1=隐藏候选 2=状态(status) 3=提示(text, noticeKind) */
 export interface UiEvent {
   kind: number;
   candidates?: CandidateUpdate;
   status?: InputStatus;
   text?: string;
+  /** 提示的类别（核心给）：0=当前输入状态 1=一般 2=成功 3=出错 */
+  noticeKind?: number;
 }
 
 export const initLogging: (filter: string) => void;

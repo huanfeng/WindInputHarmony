@@ -49,6 +49,7 @@ import {
   KeyAction, KeyActionKind, KeyboardDimens, KeyboardLayer, KeyDef, SkinGeometry as LayoutGeometry,
 } from '../keyboard/KeyboardLayout';
 import { T9_SEPARATOR } from '../keyboard/KeyboardLogic';
+import { ENGINE_NOTICE_INFO, engineNotice, Notice, NoticeKind, NoticeQueue } from '../keyboard/NoticeQueue';
 import { KeyboardModel } from '../keyboard/KeyboardModel';
 import { LayoutRepository } from '../keyboard/LayoutRepository';
 import { BOTTOM_SPLIT, LayoutTweaks, NUMBER_PAD9 } from '../keyboard/LayoutTweaks';
@@ -410,8 +411,10 @@ export class ImeController implements ImeHub {
   private density: number = 1;
   private appliedPanelKey: string = '';
 
-  /** 提示的出口：面板页挂上（UIContext 的 promptAction） */
+  /** 系统 Toast 的出口：面板页挂上（UIContext 的 promptAction）。键盘开着时不走它，见 notice() */
   toastSink: ((text: string) => void) | null = null;
+  private notices: NoticeQueue = new NoticeQueue();
+  private noticeTimer: number = -1;
 
   // off(...) 必须传回同一个函数对象，回调都存成字段
   private onStartCb = (kb: inputMethodEngine.KeyboardController, client: inputMethodEngine.InputClient): void => {
@@ -1108,6 +1111,9 @@ export class ImeController implements ImeHub {
       this.refreshToolbar();
     }
     this.inputViewShown = true;
+    // 上次收起时没来得及说的问题
+    this.notices.tick(Date.now());
+    this.renderNotice();
     this.schemeTypes.clear();
     this.refreshViewsFromConfig();
     this.session.candidateComments = this.cfgBool('ui.android.candidate_comment', true);
@@ -1209,6 +1215,8 @@ export class ImeController implements ImeHub {
     if (this.desktopTyping) {
       return;
     }
+    this.notices.onHidden();
+    this.renderNotice();
     this.dismissPopup();
     this.assocHold.clear();
     this.abandonComposition();
@@ -1465,7 +1473,7 @@ export class ImeController implements ImeHub {
         break;
       case UI_TOAST:
         if (ev.text !== undefined) {
-          this.showToast(ev.text);
+          this.engineNotice(ev.noticeKind === undefined ? ENGINE_NOTICE_INFO : ev.noticeKind, ev.text);
         }
         break;
       default:
@@ -1496,6 +1504,11 @@ export class ImeController implements ImeHub {
     }
     const composingChanged = this.composing !== composing;
     this.composing = composing;
+    this.root.noticeBesidePreedit = preedit.length > 0;
+    if (composingChanged) {
+      this.notices.setComposing(composing, Date.now());
+      this.renderNotice();
+    }
     if (this.hardKeyboardOnly && composingChanged) {
       this.applyHardKeyboardOnly();
     }
@@ -1589,11 +1602,65 @@ export class ImeController implements ImeHub {
     }
   }
 
-  /** 引擎提示：安卓用系统 Toast；鸿蒙输入法进程经面板页的 UIContext 弹 */
-  private showToast(text: string): void {
+  // ── 提示：键盘开着时写在条区顶上的一行里（pages/Keyboard 的 NoticeLine），Toast 会压住按键 ──
+
+  /** 屏幕上有没有软键盘。没有（收起了、只用物理键盘、电脑形态）就没东西可挡，提示走系统 Toast */
+  private keysVisible(): boolean {
+    return this.inputViewShown && !this.hardKeyboardOnly && !this.desktopTyping;
+  }
+
+  /** 一句提示。规则见 NoticeQueue */
+  private notice(kind: NoticeKind, text: string): void {
     if (text.trim().length === 0) {
       return;
     }
+    if (this.keysVisible()) {
+      this.offerNotice(new Notice(kind, text));
+    } else {
+      this.systemToast(text);
+    }
+  }
+
+  /** 引擎提示：键盘上看得到结果的（切方案、中英、标点）不提示 */
+  private engineNotice(kind: number, text: string): void {
+    if (text.trim().length === 0) {
+      return;
+    }
+    if (!this.keysVisible()) {
+      this.systemToast(text);
+      return;
+    }
+    const n = engineNotice(kind, text);
+    if (n !== null) {
+      this.offerNotice(n);
+    }
+  }
+
+  private offerNotice(n: Notice): void {
+    hilog.info(DOMAIN, TAG, 'notice: %{public}s', n.text);
+    this.notices.offer(n, Date.now());
+    this.renderNotice();
+  }
+
+  private renderNotice(): void {
+    const text = this.notices.text;
+    this.root.noticeText = text === null ? '' : text;
+    this.root.noticeWarn = this.notices.warn;
+    if (this.noticeTimer >= 0) {
+      clearTimeout(this.noticeTimer);
+      this.noticeTimer = -1;
+    }
+    const wake = this.notices.wakeAt;
+    if (wake !== null) {
+      this.noticeTimer = setTimeout((): void => {
+        this.noticeTimer = -1;
+        this.notices.tick(Date.now());
+        this.renderNotice();
+      }, Math.max(0, wake - Date.now()));
+    }
+  }
+
+  private systemToast(text: string): void {
     hilog.info(DOMAIN, TAG, 'toast: %{public}s', text);
     if (this.toastSink !== null) {
       this.toastSink(text);
@@ -2407,7 +2474,7 @@ export class ImeController implements ImeHub {
     if (this.composing) {
       this.abandonComposition();
     }
-    this.showToast(redo ? '此输入框不支持重做' : '此输入框不支持撤销');
+    this.notice(NoticeKind.FAILED, redo ? '此输入框不支持重做' : '此输入框不支持撤销');
   }
 
   // ── 工具栏 ───────────────────────────────────────────────────
@@ -2629,7 +2696,7 @@ export class ImeController implements ImeHub {
   }
 
   onVoiceInput(): void {
-    this.showToast('没有可用的语音输入法');
+    this.notice(NoticeKind.FAILED, '没有可用的语音输入法');
   }
 
   /**
