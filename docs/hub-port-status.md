@@ -42,7 +42,7 @@
 | sendUndoRedo | 只弹提示 | 鸿蒙不能向宿主发 Ctrl+Z；ExtendAction 公开值只有 0/3/4/5，实测硬发 1、2 宿主无反应 |
 | 工具栏 / 快捷面板 / 键盘选择 / 固定项 | 同名 | |
 | openSettings / onOpenSettings / onSideCustomize | 同名 | startAbility 带 settings_page 等参数；EntryAbility 尚未解析这些参数 |
-| onSwitchInputMethod | inputMethod.getSetting().showOptionalInputMethods() | |
+| onSwitchInputMethod | 键盘里自绘卡片：getInputMethods(true) 列已启用的输入法，switchInputMethod 直接切；末项去系统的输入法页 | 安卓弹系统选择框；鸿蒙的 showOptionalInputMethods 已废弃 |
 | onVoiceInput / findVoiceInput / voiceInputAvailable | voiceInputAvailable=false | 无语音输入法子类型可切 |
 | incognito / applyLearningSuspended | 同名 | |
 | onToggleExpanded / onPasteSuggestion / refreshReadings / 展开候选 | 同名 | |

@@ -1,12 +1,10 @@
 // 设置首页（对应安卓 SettingsActivity.kt 的 HomeScreen）：「开始使用」三行 + 按段列出各一级页。
 //
-// 「启用输入法」：安卓跳系统的输入法设置页；鸿蒙跳系统设置的输入法页（Want 见 openImeSettings）。
-// 「切换输入法」：安卓弹系统选择框；鸿蒙同样弹 showOptionalInputMethods。
-// 鸿蒙 PC：启用与切换都去系统设置「键盘」页（imeSettingsUri / switchOpensSettings 有说明）。
+// 「启用输入法」「切换输入法」都去系统的输入法设置页（见 openImeSettings）：启用列表与默认输入法都在那里。
+// 安卓的「切换输入法」弹系统选择框；鸿蒙的选择框接口已废弃，且只有当前输入法才能直接切换，设置页切不了。
 import { Want } from '@kit.AbilityKit';
-import { inputMethod } from '@kit.IMEKit';
 import { BusinessError } from '@kit.BasicServicesKit';
-import { ImeSetup, imeSettingsUri, switchOpensSettings } from '../SettingsActivity';
+import { ImeSetup, SYSTEM_SETTINGS_ABILITY, SYSTEM_SETTINGS_BUNDLE, imeSettingsUri } from '../SettingsActivity';
 import { SettingPage } from '../SettingsManifest';
 import { SEGMENT_TITLES, SegmentTitle, pageSummary } from '../SettingsScreens';
 import { ImeStatusNote } from './ManifestScreens';
@@ -17,36 +15,21 @@ import { SettingsNav } from './SettingsNav';
 import { ImeLink, SettingsSession, SettingsState, slog } from './SettingsSession';
 import { SettingsSymbols, pageSymbol } from './SettingsSymbols';
 
-/** 系统设置的「输入法」页（HarmonyOS 设置应用的 uri 路由） */
-const SETTINGS_BUNDLE = 'com.huawei.hmos.settings';
-const SETTINGS_ABILITY = 'com.huawei.hmos.settings.MainAbility';
+/** 系统的输入法设置页（uri 见 imeSettingsUri） */
 export function openImeSettings(): void {
   const s = SettingsSession.get();
   const ctx = s.ctx;
   if (ctx === null) {
     return;
   }
-  const want: Want = { bundleName: SETTINGS_BUNDLE, abilityName: SETTINGS_ABILITY, uri: imeSettingsUri(s.values.desktopForm) };
+  const want: Want = { bundleName: SYSTEM_SETTINGS_BUNDLE, abilityName: SYSTEM_SETTINGS_ABILITY, uri: imeSettingsUri(s.values.desktopForm) };
   ctx.startAbility(want).catch((e: BusinessError): void => {
     slog('打开系统输入法设置失败：' + e.code + ' ' + e.message);
     // 退回系统设置首页
-    const home: Want = { bundleName: SETTINGS_BUNDLE, abilityName: SETTINGS_ABILITY };
+    const home: Want = { bundleName: SYSTEM_SETTINGS_BUNDLE, abilityName: SYSTEM_SETTINGS_ABILITY };
     ctx.startAbility(home).catch((e2: BusinessError): void => {
       s.toast('无法打开系统设置：' + e2.message);
     });
-  });
-}
-
-export function showImePicker(): void {
-  if (switchOpensSettings(SettingsSession.get().values.desktopForm)) {
-    openImeSettings();
-    return;
-  }
-  // 国内系统把「切换输入法」藏得很深，系统选择框本身却人人可调，这里直接弹
-  inputMethod.getSetting().showOptionalInputMethods().then((): void => {
-    SettingsSession.get().refreshSetup();
-  }).catch((e: BusinessError): void => {
-    SettingsSession.get().toast('无法打开输入法列表：' + e.message);
   });
 }
 
@@ -70,7 +53,7 @@ struct ImeSetupRows {
         return '当前正在使用清风输入法 ✓';
       case ImeSetup.SWITCH:
         return SettingsSession.get().values.desktopForm ?
-          '下一步：在系统设置「键盘」页把默认输入法选为「清风输入法」' : '下一步：在弹出的选择框里选「清风输入法」';
+          '下一步：在系统设置「键盘」页把默认输入法选为「清风输入法」' : '下一步：在系统的输入法设置里把默认输入法选为「清风输入法」';
       default:
         return '启用后再切换';
     }
@@ -90,7 +73,7 @@ struct ImeSetupRows {
         summary: this.switchSummary(),
         icon: SettingsSymbols.switchIme,
         highlight: this.st.setup === ImeSetup.SWITCH,
-        onTap: (): void => showImePicker(),
+        onTap: (): void => openImeSettings(),
       })
     }
     .width('100%')

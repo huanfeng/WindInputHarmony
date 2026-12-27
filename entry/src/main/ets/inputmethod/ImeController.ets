@@ -49,6 +49,8 @@ import {
   KeyAction, KeyActionKind, KeyboardDimens, KeyboardLayer, KeyDef, SkinGeometry as LayoutGeometry,
 } from '../keyboard/KeyboardLayout';
 import { T9_SEPARATOR } from '../keyboard/KeyboardLogic';
+import { SYSTEM_SETTINGS_ABILITY, SYSTEM_SETTINGS_BUNDLE, imeSettingsUri } from '../settings/SettingsActivity';
+import { ImeChoice, ImeInfo, imeChoices } from './ImeChoices';
 import { ENGINE_NOTICE_INFO, engineNotice, Notice, NoticeKind, NoticeQueue } from '../keyboard/NoticeQueue';
 import { KeyboardModel } from '../keyboard/KeyboardModel';
 import { LayoutRepository } from '../keyboard/LayoutRepository';
@@ -158,6 +160,8 @@ const SWITCH_HINT_DELAY_MS = 300;
 const ENGLISH_SCHEMA_ID = 'english';
 const SWITCH_IME_LABEL = '切换输入法';
 const ACTION_SWITCH_IME = 'switch_ime';
+const ACTION_IME_SETTINGS = 'ime_settings';
+const IME_SETTINGS_LABEL = '输入法设置';
 /** 英文切回中文时找不到切走前的方案就回出厂默认方案（手机用户绝大多数打全拼） */
 const DEFAULT_CHINESE_SCHEMA_ID = 'pinyin';
 const KEY_LAST_CHINESE = 'last_chinese_schema';
@@ -2652,17 +2656,84 @@ export class ImeController implements ImeHub {
   }
 
   /**
-   * 系统输入法选择器（安卓 showInputMethodPicker）。鸿蒙公开接口是 InputMethodSetting.showOptionalInputMethods
-   * （API 18 起标记废弃，推荐的 InputMethodListDialog 是面板里自绘的对话框，只列本输入法的子类型）。
+   * 切换输入法（安卓 showInputMethodPicker 弹系统选择框）。鸿蒙的系统选择框 showOptionalInputMethods 已废弃，
+   * 弹出来也不是给用户看的样子；当前输入法可以列出已启用的输入法并直接切过去，所以在键盘里自己画一张卡片。
+   * 键盘没显示（只用物理键盘、电脑形态）时没处画，改去系统的输入法设置。
    */
   onSwitchInputMethod(): void {
-    try {
-      inputMethod.getSetting().showOptionalInputMethods().catch((e: BusinessError) => {
-        hilog.warn(DOMAIN, TAG, '弹输入法选择器失败：%{public}d %{public}s', e.code, e.message);
-      });
-    } catch (e) {
-      hilog.warn(DOMAIN, TAG, '弹输入法选择器失败：%{public}s', (e as Error).message);
+    if (!this.keysVisible()) {
+      this.openSystemImeSettings();
+      return;
     }
+    inputMethod.getSetting().getInputMethods(true).then((list: inputMethod.InputMethodProperty[]): void => {
+      this.showImeCard(list);
+    }).catch((e: BusinessError): void => {
+      hilog.warn(DOMAIN, TAG, '取输入法列表失败：%{public}d %{public}s', e.code, e.message);
+      this.openSystemImeSettings();
+    });
+  }
+
+  private showImeCard(list: inputMethod.InputMethodProperty[]): void {
+    let current = '';
+    try {
+      current = inputMethod.getCurrentInputMethod().name;
+    } catch (e) {
+      current = '';
+    }
+    const choices = imeChoices(list.map((p: inputMethod.InputMethodProperty): ImeInfo =>
+      new ImeInfo(p.name, p.label === undefined ? '' : p.label)), current);
+    const entries: PopupMenuItem[] = choices.map((c: ImeChoice): PopupMenuItem =>
+      new PopupMenuItem(c.label, `${c.index}`, !c.current, c.current));
+    entries.push(new PopupMenuItem(IME_SETTINGS_LABEL, ACTION_IME_SETTINGS, true));
+    this.dismissPopup();
+    this.popupOwner = PopupOwner.SCHEMA;
+    this.root.bar.popup.onDismissed = (): void => {
+      this.popupOwner = PopupOwner.NONE;
+    };
+    this.root.bar.popup.show(SWITCH_IME_LABEL, entries, false, (item: PopupMenuItem): void => {
+      if (item.action === ACTION_IME_SETTINGS) {
+        this.openSystemImeSettings();
+        return;
+      }
+      const i = Number.parseInt(item.action);
+      if (i >= 0 && i < list.length) {
+        this.switchToIme(list[i]);
+      }
+    });
+    if (!this.root.bar.popup.isShowing) {
+      this.openSystemImeSettings();
+    }
+  }
+
+  private switchToIme(target: inputMethod.InputMethodProperty): void {
+    if (this.composing) {
+      this.abandonComposition();
+    }
+    inputMethod.switchInputMethod(target).then((ok: boolean): void => {
+      if (!ok) {
+        this.notice(NoticeKind.FAILED, '切换输入法失败');
+      }
+    }).catch((e: BusinessError): void => {
+      hilog.warn(DOMAIN, TAG, '切换输入法失败：%{public}d %{public}s', e.code, e.message);
+      this.notice(NoticeKind.FAILED, '切换输入法失败');
+    });
+  }
+
+  /** 系统的输入法设置页（启用、设默认都在那里） */
+  private openSystemImeSettings(): void {
+    const ctx = this.context;
+    if (ctx === null) {
+      return;
+    }
+    this.requestHideSelf();
+    const want: Want = {
+      bundleName: SYSTEM_SETTINGS_BUNDLE,
+      abilityName: SYSTEM_SETTINGS_ABILITY,
+      uri: imeSettingsUri(this.desktopWindow !== null),
+    };
+    ctx.startAbility(want).catch((e: BusinessError): void => {
+      hilog.warn(DOMAIN, TAG, '打开系统输入法设置失败：%{public}d %{public}s', e.code, e.message);
+    });
   }
 
   /** 鸿蒙子类型没有 voice 模式（mode 只有 upper / lower），找不到可转发的语音输入法 */

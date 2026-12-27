@@ -28,20 +28,17 @@ export function imeSetupOf(enabled: boolean, current: boolean): ImeSetup {
   return ImeSetup.ENABLE;
 }
 
-/**
- * 系统设置里启用输入法那一页的 uri。鸿蒙 PC 的设置应用没有 input_method_settings（只落到设置首页），
- * 启用列表与「默认输入法」都在「键盘」页 pc_keyboard（PC 模拟器实测）。
- */
-export function imeSettingsUri(desktop: boolean): string {
-  return desktop ? 'pc_keyboard' : 'input_method_settings';
-}
+/** 系统设置应用（启用输入法、选默认输入法都在它里面） */
+export const SYSTEM_SETTINGS_BUNDLE: string = 'com.huawei.hmos.settings';
+export const SYSTEM_SETTINGS_ABILITY: string = 'com.huawei.hmos.settings.MainAbility';
 
 /**
- * 「切换输入法」是否改去系统设置：鸿蒙 PC 上 showOptionalInputMethods 弹的是调试样式的选择框
- * （只列包名缩写，停在屏幕左侧），而「键盘」页的「默认输入法」下拉就是正规的切换入口。
+ * 系统设置里「输入法」那一页的 uri：启用列表与默认输入法都在这一页。手机、平板是「系统 › 输入法」（页名
+ * set_input，模拟器实测；input_method_settings 只落到一张空白页）；鸿蒙 PC 在「键盘」页 pc_keyboard。
+ * IME Kit 的 getSystemInputMethodConfigAbility 报的是系统自带输入法自己的设置页，不是这一页。
  */
-export function switchOpensSettings(desktop: boolean): boolean {
-  return desktop;
+export function imeSettingsUri(desktop: boolean): string {
+  return desktop ? 'pc_keyboard' : 'set_input';
 }
 
 // ── 二级页路由名 ────────────────────────────────────────────────

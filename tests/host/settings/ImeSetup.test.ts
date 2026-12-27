@@ -1,6 +1,6 @@
 // 移植自安卓 app/src/test/.../settings/ImeSetupTest.kt（用例一一对应）
 import { describe, expect, it } from 'vitest';
-import { ImeSetup, imeSetupOf, imeSettingsUri, switchOpensSettings } from '../../../entry/src/main/ets/settings/SettingsActivity';
+import { ImeSetup, imeSetupOf, imeSettingsUri } from '../../../entry/src/main/ets/settings/SettingsActivity';
 
 describe('ImeSetup', () => {
   it('stepFollowsEnableThenSwitch', () => {
@@ -14,15 +14,9 @@ describe('ImeSetup', () => {
     expect(imeSetupOf(false, true)).toBe(ImeSetup.READY);
   });
 
-  // 鸿蒙 PC：系统设置没有 input_method_settings 页（只落到设置首页），启用与默认输入法都在「键盘」页
+  // 手机是「系统 › 输入法」页；鸿蒙 PC 的启用与默认输入法都在「键盘」页
   it('desktopJumpsToKeyboardPage', () => {
     expect(imeSettingsUri(true)).toBe('pc_keyboard');
-    expect(imeSettingsUri(false)).toBe('input_method_settings');
-  });
-
-  // 鸿蒙 PC 的系统选择框是调试用的样子（只列包名缩写），切换改去「键盘」页的默认输入法
-  it('desktopSwitchGoesToSettings', () => {
-    expect(switchOpensSettings(true)).toBe(true);
-    expect(switchOpensSettings(false)).toBe(false);
+    expect(imeSettingsUri(false)).toBe('set_input');
   });
 });
