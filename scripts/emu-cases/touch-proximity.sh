@@ -1,5 +1,5 @@
 # 邻键纠错：触点偏向相邻键时，候选里补上按相邻键读出的词（被 emu-test.sh source；与安卓
-# scripts/emu-cases/touch-proximity.sh 的 [98] 同编号、同断言）。
+# scripts/emu-cases/touch-proximity.sh 的 [101] 同编号、同断言）。
 #
 # 这组用例对落点的精度有要求（按在正中与按偏半个键是两种结果），不用 key_center 的推算坐标：
 # 从界面节点读每个键的真实边界。核心侧同名用例见 wind-mobile 的 touch_tests.rs。
@@ -19,7 +19,7 @@ tp_cand_has() { cand_texts | tr '，' '\n' | grep -qxF "$1" && echo yes || echo 
 
 # 想打 hao、h 按到了 g 键靠 h 的那条边上：键盘仍判 g，编码是 gao，但候选里要有「好」。
 # 按在 g 键正中则不出——打得准的键不被纠。
-section "[98] 邻键纠错：h 按偏到 g 键边上，gao 的候选里有「好」；按正则没有"
+section "[101] 邻键纠错：h 按偏到 g 键边上，gao 的候选里有「好」；按正则没有"
 reset_pad
 lang_menu_pick 全拼
 sleep 7
