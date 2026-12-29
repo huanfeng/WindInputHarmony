@@ -765,6 +765,11 @@ impl WindCore {
             .collect()
     }
 
+    /// 当前方案的字根字体文件（绝对路径），显示提示里的拆字段用；方案没配时为 `None`。
+    pub fn chaizi_font(&self) -> Option<String> {
+        self.core.chaizi_font()
+    }
+
     pub fn candidate_menu_run(&self, index: u32, action: &str) -> bool {
         self.core.candidate_menu_run(index as usize, action)
     }

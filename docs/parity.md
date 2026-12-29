@@ -84,7 +84,7 @@
 | K9 | 皮肤运行时：调色板、几何、深浅色、内置皮肤、对比度 | skin/*, Palette | skin/ | 5 | ✅ |
 | B1 | 条区三态：候选 / 剪贴板建议 / 工具栏，编码行 | BarView, CandidateBarView | bar/ | 6 | ✅ |
 | B2 | 候选栏：滚动续取、rebuilt、注释、分段、点选判据 | CandidateBarView | bar/ | 6 | ✅ |
-| B3 | 候选长按：提示卡、操作菜单、复制 | CandidateMenuPopup | bar/ | 6 | ✅ |
+| B3 | 候选长按：提示卡、操作菜单、复制；拆字段用当前方案自带的字根字体 | CandidateMenuPopup, ZiGenFont | bar/ | 6 | 🚧 按方案换字根字体（`bar/ZiGenFonts.ets`，host `ZiGenFonts.test.ts`）未在模拟器上看过实际字形，其余 ✅ |
 | B4 | 工具栏钉项（11 项、最多 5 个）、词库准备中、无痕标记 | ToolbarItem, BarView | bar/ | 6 | ✅ |
 | P1 | 快捷面板（含编辑工具栏） | panels/QuickPanelWindow | panels/ | 6 | ✅ |
 | P2 | 键盘选择面板 | panels/KeyboardSelectWindow, KeyboardChoices | panels/ | 6 | ✅ |

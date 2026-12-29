@@ -433,6 +433,12 @@ export class DeferredSession {
     return c === null ? [] : c.candidateTooltip(index);
   }
 
+  /** 当前方案的字根字体文件；方案没配或核心忙时 null */
+  chaiziFont(): string | null {
+    const c = this.idle();
+    return c === null ? null : c.chaiziFont();
+  }
+
   candidateMenuRun(index: number, action: string): boolean {
     const c = this.idle();
     return c === null ? false : c.candidateMenuRun(index, action);

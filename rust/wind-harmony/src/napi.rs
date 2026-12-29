@@ -347,6 +347,11 @@ impl JsWindCore {
     }
 
     #[napi]
+    pub fn chaizi_font(&self) -> Option<String> {
+        self.inner.chaizi_font()
+    }
+
+    #[napi]
     pub fn candidate_menu_run(&self, index: u32, action: String) -> bool {
         self.inner.candidate_menu_run(index, &action)
     }

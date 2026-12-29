@@ -406,6 +406,8 @@ export class WindCore {
   selectCandidatePlain(index: number): KeyResult;
   candidateMenu(index: number): CandidateMenuItemInfo[];
   candidateTooltip(index: number): CandidateTooltipInfo[];
+  /** 当前方案的字根字体文件（绝对路径），显示提示里的拆字段用；方案没配时为 null */
+  chaiziFont(): string | null;
   candidateMenuRun(index: number, action: string): boolean;
   shuangpinLayouts(): LayoutInfo[];
   configSnapshot(): string;

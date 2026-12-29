@@ -4,14 +4,11 @@
 // 放在面板根 Stack 的最上层。卡片落在条区之下、键盘区之上——输入法窗口以外的区域收不到触摸，
 // 菜单必须落在窗口里才点得到。点卡外任何地方只收起、不执行动作（覆盖层拦下触摸，
 // 不落到底下的键上，「点空白处关菜单」不会顺手打出一个字母）。
-import { font } from '@kit.ArkUI';
 import { BarModel } from './BarModel';
 import { CandidatePopupModel, PopupMenuItem, PopupMode } from './CandidatePopupModel';
 import { FontRun, splitPua } from './BarText';
 import { chunk, menuMaxBody, MENU_COLUMNS, tooltipMaxBody, TooltipRow } from './PopupLogic';
 
-/** 字根字体（随包 schemas/wubi86/HeiTiZiGen.ttf，电脑版同一份）的注册名 */
-const ZIGEN_FAMILY: string = 'WindZiGen';
 const DEFAULT_FAMILY: string = 'HarmonyOS Sans';
 const MENU_CELL_HEIGHT: number = 40;
 const MENU_CELL_MARGIN: number = 3;
@@ -26,15 +23,14 @@ export struct CandidatePopupLayer {
   @State layerWidth: number = 0;
 
   aboutToAppear(): void {
-    try {
-      // 拆字段的字根是私用区字符，系统字体里没有，直接显示是方框：只给这些字符套字根字体
-      font.registerFont({
-        familyName: ZIGEN_FAMILY,
-        familySrc: $rawfile('data/schemas/wubi86/HeiTiZiGen.ttf'),
-      });
-    } catch (e) {
-      // 注册失败：字根显示为方框，其余照常
-    }
+    const fonts = this.getUIContext().getFont();
+    this.popup.ziFonts.attach((family: string, path: string | null): void => {
+      if (path === null) {
+        fonts.registerFont({ familyName: family, familySrc: $rawfile('data/schemas/wubi86/HeiTiZiGen.ttf') });
+      } else {
+        fonts.registerFont({ familyName: family, familySrc: 'file://' + path });
+      }
+    });
   }
 
   /** 条区之下到面板底的高度（卡片内容最大高度的基准） */
@@ -47,8 +43,8 @@ export struct CandidatePopupLayer {
   ziText(text: string, size: number, color: number) {
     Text() {
       ForEach(splitPua(text), (run: FontRun) => {
-        Span(run.text).fontFamily(run.pua ? ZIGEN_FAMILY : DEFAULT_FAMILY)
-      }, (run: FontRun, i: number): string => `${i}:${run.text}`)
+        Span(run.text).fontFamily(run.pua && this.popup.ziFamily.length > 0 ? this.popup.ziFamily : DEFAULT_FAMILY)
+      }, (run: FontRun, i: number): string => `${i}:${this.popup.ziFamily}:${run.text}`)
     }
     .fontSize(size)
     .fontColor(color)
@@ -121,7 +117,7 @@ export struct CandidatePopupLayer {
           } else {
             this.ziText(row.text, 15, this.bar.palette.popupText)
           }
-        }, (row: TooltipRow, i: number): string => `${i}:${row.text}`)
+        }, (row: TooltipRow, i: number): string => `${i}:${this.popup.ziFamily}:${row.text}`)
       }
       .alignItems(HorizontalAlign.Start)
       .padding({ left: 4, right: 4 })

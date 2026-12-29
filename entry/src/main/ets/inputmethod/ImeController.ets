@@ -1999,7 +1999,7 @@ export class ImeController implements ImeHub {
     }
     const hasActions = this.session.candidateMenu(index).length > 0;
     this.holdWhileShowing();
-    this.root.bar.popup.showTooltip(title, sections, (): void => this.copyCandidate(title),
+    this.root.bar.popup.showTooltip(title, sections, this.session.chaiziFont(), (): void => this.copyCandidate(title),
       hasActions ? (): void => this.showCandidateActions(index, title) : null);
   }
 

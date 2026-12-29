@@ -7,6 +7,7 @@ import '../../bar/CandidateStrip';
 import '../../bar/Fling';
 import '../../bar/PopupLogic';
 import '../../bar/SvgPathData';
+import '../../bar/ZiGenFonts';
 import '../../core/ClipEntries';
 import '../../core/ClipGate';
 import '../../core/ClipImages';
