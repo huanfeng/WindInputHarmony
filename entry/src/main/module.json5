@@ -36,6 +36,28 @@
             ]
           }
         ]
+      },
+      {
+        "name": "ShareAbility",
+        "srcEntry": "./ets/shareability/ShareAbility.ets",
+        "description": "$string:share_label",
+        "icon": "$media:app_icon",
+        "label": "$string:share_label",
+        "startWindowIcon": "$media:app_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        "launchType": "multiton",
+        "removeMissionAfterTerminate": true,
+        "skills": [
+          {
+            "actions": ["ohos.want.action.sendData"],
+            "uris": [
+              { "scheme": "file", "utd": "general.text", "maxFileSupported": 20 },
+              { "scheme": "file", "utd": "general.entity", "maxFileSupported": 20 },
+              { "scheme": "file", "utd": "general.object", "maxFileSupported": 20 }
+            ]
+          }
+        ]
       }
     ],
     "extensionAbilities": [
