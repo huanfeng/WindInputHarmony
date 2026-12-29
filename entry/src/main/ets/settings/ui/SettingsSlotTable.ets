@@ -127,7 +127,7 @@ function dictAddPage(a: SlotArgs) {
 
 @Builder
 function dictPhrasesPage(a: SlotArgs) {
-  PhrasesPage()
+  PhrasesPage({ route: a.route })
 }
 
 @Builder

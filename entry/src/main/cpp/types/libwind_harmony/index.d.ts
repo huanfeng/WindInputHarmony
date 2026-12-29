@@ -308,6 +308,29 @@ export interface PhraseInfo {
   isSystem: boolean;
   /** 候选上显示的样子；求值落空为空串 */
   preview: string;
+  /** 所属系统短语组的 id；用户短语为空串 */
+  group: string;
+}
+
+/** 一个系统短语组：只读，可整组开关 */
+export interface PhraseGroupInfo {
+  id: string;
+  label: string;
+  builtin: boolean;
+  enabled: boolean;
+  entries: number;
+  /** 不生效的方案 id */
+  offSchemas: string[];
+  broken: boolean;
+}
+
+/** 一个用户短语分库；name 为空串的是「默认」库 */
+export interface PhraseLibInfo {
+  name: string;
+  enabled: boolean;
+  entries: number;
+  offSchemas: string[];
+  broken: boolean;
 }
 
 /** 词库导入结果的一段：用户词段（key='userWords'）看 added/updated/unchanged，其余段看 imported */
@@ -365,6 +388,8 @@ export class WindCore {
   focusGained(): void;
   focusLost(): void;
   setPrecedingText(text: string): void;
+  /** 光标变动后报光标前后的正文；核心分辨是不是自己上屏的回声，返回是否出了联想 */
+  cursorMoved(before: string, after: string, selection: boolean): boolean;
   setLearningSuspended(on: boolean): void;
   runCommand(cmd: EngineCommand): boolean;
   /** 同 runCommand，在深栈工作线程里执行：切方案 / 切英文 / 重载配置 / 换双拼布局这类可能现编词库的命令用它 */
@@ -438,6 +463,15 @@ export class WindCore {
   /** 返回删掉的条数 */
   userWordsClear(schemaId: string): number;
   phrases(): PhraseInfo[];
+  phraseGroups(): PhraseGroupInfo[];
+  phraseGroupSetEnabled(id: string, enabled: boolean): void;
+  /** 用户短语分库；第一个是「默认」库（name 为空串） */
+  phraseLibs(): PhraseLibInfo[];
+  phraseLibSetEnabled(name: string, enabled: boolean): void;
+  phraseLibEntries(name: string): PhraseInfo[];
+  phraseLibAdd(name: string, code: string, text: string): void;
+  phraseLibRemove(name: string, code: string, text: string): void;
+  phraseLibEntrySetEnabled(name: string, code: string, text: string, enabled: boolean): void;
   phraseSetEnabled(code: string, text: string, enabled: boolean): void;
   phraseAdd(code: string, text: string): void;
   phraseRemove(code: string, text: string): void;

@@ -404,6 +404,27 @@ export function callCore(core: WindCore, name: string, a: Object[]): Object | nu
       return core.userWordsClear(aStr(a, 0));
     case 'phrases':
       return core.phrases();
+    case 'phraseGroups':
+      return core.phraseGroups();
+    case 'phraseGroupSetEnabled':
+      core.phraseGroupSetEnabled(aStr(a, 0), aBool(a, 1));
+      return null;
+    case 'phraseLibs':
+      return core.phraseLibs();
+    case 'phraseLibSetEnabled':
+      core.phraseLibSetEnabled(aStr(a, 0), aBool(a, 1));
+      return null;
+    case 'phraseLibEntries':
+      return core.phraseLibEntries(aStr(a, 0));
+    case 'phraseLibAdd':
+      core.phraseLibAdd(aStr(a, 0), aStr(a, 1), aStr(a, 2));
+      return null;
+    case 'phraseLibRemove':
+      core.phraseLibRemove(aStr(a, 0), aStr(a, 1), aStr(a, 2));
+      return null;
+    case 'phraseLibEntrySetEnabled':
+      core.phraseLibEntrySetEnabled(aStr(a, 0), aStr(a, 1), aStr(a, 2), aBool(a, 3));
+      return null;
     case 'phraseSetEnabled':
       core.phraseSetEnabled(aStr(a, 0), aStr(a, 1), aBool(a, 2));
       return null;

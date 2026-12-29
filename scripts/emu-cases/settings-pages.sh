@@ -93,15 +93,23 @@ check "联想输入页有「清空联想学习」" "yes" "$(ui_has textc 清空�
 back_to_pad
 
 section "[46] 命令短语：打开出厂关闭的时间戳 tmts，打出来，再恢复默认"
-# 时间戳出厂关闭，设置页「词库 → 命令短语」能打开。系统短语八十多条，翻到 tmts 要十来屏
+# 时间戳出厂关闭，设置页「词库 → 命令短语」能打开。系统短语按组列：点进「日期时间」组找 tmts，要翻好几屏
 phrases_open() { settings_start dict 命令短语; sleep 1; }
+phrases_open_datetime() {
+    phrases_open
+    ui_tap_scroll text 日期时间 8 || die "命令短语页找不到「日期时间」组"
+    sleep 1
+    [[ "$(ui_has text '启用「日期时间」')" == yes ]] || die "没进到「日期时间」组"
+}
 phrases_restore_defaults() {
     phrases_open
-    ui_tap text 系统短语恢复默认; sleep 1
+    ui_tap_scroll text 系统短语恢复默认 8 || die "找不到「系统短语恢复默认」"
+    sleep 1
     ui_tap text 恢复; sleep 1.5      # 确认框
 }
 phrases_restore_defaults
-ui_tap_scroll id "phraseToggle:tmts" 30 || die "命令短语页找不到 tmts"
+phrases_open_datetime
+ui_tap_scroll id "phraseToggle:tmts" 30 || die "「日期时间」组里找不到 tmts"
 sleep 1
 back_to_pad
 reset_pad
@@ -112,6 +120,18 @@ back_to_pad
 reset_pad
 tap_keys t m t s SPACE
 check_match "恢复默认后 tmts 不再出时间戳" '^[^0-9]*$' "$(get_pad_text)"
+# 整组开关：关掉「日期时间」后 date 不再出日期，恢复默认连组开关一起开回来
+phrases_open_datetime
+ui_tap text '启用「日期时间」'; sleep 1
+back_to_pad
+reset_pad
+tap_keys d a t e SPACE
+check_match "整组关闭后 date 不出日期" '^[^0-9]*$' "$(get_pad_text)"
+phrases_restore_defaults
+back_to_pad
+reset_pad
+tap_keys d a t e SPACE
+check_match "恢复默认后 date 又出日期" '[0-9]{4}' "$(get_pad_text)"
 reset_pad
 
 section "[65] 数字键盘符号：设置页删除、拖动排序，键盘左列跟着变"

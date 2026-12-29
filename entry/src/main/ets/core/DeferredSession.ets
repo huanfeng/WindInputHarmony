@@ -284,6 +284,13 @@ export class DeferredSession {
     this.call('setPrecedingText', (c: WindCore) => c.setPrecedingText(text));
   }
 
+  /** 光标变动后报光标前后的正文（没有组合区时），光标联想用 */
+  cursorMoved(before: string, after: string, selection: boolean): void {
+    this.call('cursorMoved', (c: WindCore) => {
+      c.cursorMoved(before, after, selection);
+    });
+  }
+
   assocHold(hold: boolean): void {
     this.call('assocHold', (c: WindCore) => c.assocHold(hold));
   }

@@ -24,11 +24,11 @@ use crate::desktop_candidate::{DesktopCandidateRenderer, Glyphs};
 use crate::{
     CandidateMenuItemInfo, CandidateTooltipInfo, CandidateUpdate, CandidateWindow, ConfigField,
     ConfigValue, DailyTotalInfo, DictImportInfo, EmojiModuleInfo, EngineCommand, InputStatus,
-    InstalledSchemaInfo, KeyResult, LayoutInfo, LeadingReadingInfo, NoticeKind, PhraseInfo,
-    PressKey, QuickMixMembersInfo, SchemaDictItem, SchemaInfo, SchemaSettingsInfo,
-    SchemeDeleteInfo, SchemeFormInfo, SchemeFormSet, SchemeImportInfo, SchemePreviewInfo,
-    StatsSummaryInfo, SyncHandle, TooltipSectionStateInfo, TouchKey, UiEventListener,
-    UserWordPageInfo, WindCore,
+    InstalledSchemaInfo, KeyResult, LayoutInfo, LeadingReadingInfo, NoticeKind, PhraseGroupInfo,
+    PhraseInfo, PhraseLibInfo, PressKey, QuickMixMembersInfo, SchemaDictItem, SchemaInfo,
+    SchemaSettingsInfo, SchemeDeleteInfo, SchemeFormInfo, SchemeFormSet, SchemeImportInfo,
+    SchemePreviewInfo, StatsSummaryInfo, SyncHandle, TooltipSectionStateInfo, TouchKey,
+    UiEventListener, UserWordPageInfo, WindCore,
 };
 
 /// 反向通道的一条事件。`kind`：0=候选帧 1=隐藏候选 2=状态 3=提示，只填对应字段。
@@ -268,6 +268,11 @@ impl JsWindCore {
     #[napi]
     pub fn set_preceding_text(&self, text: String) {
         self.inner.set_preceding_text(text);
+    }
+
+    #[napi]
+    pub fn cursor_moved(&self, before: String, after: String, selection: bool) -> bool {
+        self.inner.cursor_moved(before, after, selection)
     }
 
     #[napi]
@@ -603,6 +608,62 @@ impl JsWindCore {
     #[napi]
     pub fn phrases(&self) -> Vec<PhraseInfo> {
         self.inner.phrases()
+    }
+
+    #[napi]
+    pub fn phrase_groups(&self) -> Vec<PhraseGroupInfo> {
+        self.inner.phrase_groups()
+    }
+
+    #[napi]
+    pub fn phrase_group_set_enabled(&self, id: String, enabled: bool) -> Result<()> {
+        self.inner
+            .phrase_group_set_enabled(&id, enabled)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrase_libs(&self) -> Vec<PhraseLibInfo> {
+        self.inner.phrase_libs()
+    }
+
+    #[napi]
+    pub fn phrase_lib_set_enabled(&self, name: String, enabled: bool) -> Result<()> {
+        self.inner
+            .phrase_lib_set_enabled(&name, enabled)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrase_lib_entries(&self, name: String) -> Result<Vec<PhraseInfo>> {
+        self.inner.phrase_lib_entries(&name).map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrase_lib_add(&self, name: String, code: String, text: String) -> Result<()> {
+        self.inner
+            .phrase_lib_add(&name, &code, &text)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrase_lib_remove(&self, name: String, code: String, text: String) -> Result<()> {
+        self.inner
+            .phrase_lib_remove(&name, &code, &text)
+            .map_err(rejected)
+    }
+
+    #[napi]
+    pub fn phrase_lib_entry_set_enabled(
+        &self,
+        name: String,
+        code: String,
+        text: String,
+        enabled: bool,
+    ) -> Result<()> {
+        self.inner
+            .phrase_lib_entry_set_enabled(&name, &code, &text, enabled)
+            .map_err(rejected)
     }
 
     #[napi]

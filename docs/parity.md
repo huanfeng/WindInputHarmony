@@ -21,6 +21,10 @@
 | 功能 | 安卓 | 状态 |
 | --- | --- | --- |
 | 按键纠错：把编码键（26 键字母、九宫格数字键）的位置与每次按键的落点交给核心；设置里的开关、强度、码表空码、漏键与多键、适应按键习惯、九宫格；「清空按键习惯」 | 6802826 … e0e045e（`onKeyTouch` / `onKeyGeometry`、`TouchHabitSection.kt`） | ✅ `keyboard/TouchCode.ets`、`KeyboardLogic.codeKeyGeometry`、`DeferredSession.noteTouch / setKeyGeometry`、`TouchHabitSection`；证据：host `TouchCode.test.ts`、`KeyboardLogic.test.ts`（letter_tap_reports… 等三条）、`DeferredSession.test.ts`（键位、落点两条）、Rust `key_flow.rs::press_at_recalls_neighbor_key_word`、模拟器 [101]（`emu-cases/touch-proximity.sh`）；设置页的「清空按键习惯」未在模拟器上点过 |
+| 命令短语按组展示、整组开关、短语分库（电脑上建的分库同步过来后可查看、开关、增删条目） | 2e5df85（`PhrasesSection.kt`） | 🚧 `settings/ui/PhrasesScreen.ets`、`DictPagesLogic.ets`，绑定层 phraseGroups / phraseLibs 一组方法；证据：host `PhraseSets.test.ts`、Rust `phrase_assets.rs`；模拟器 [46] 已按新页面改写，未跑 |
+| 光标联想：挪动光标改字时按光标处的上下文出联想 | 7acfa3c（`cursorMoved`） | 🚧 `ImeController.reportCursor`、`DeferredSession.cursorMoved`；模拟器 [98] [98b]（`emu-cases/cursor-assoc.sh`，断言同安卓 [98] [99]）未跑 |
+| 辅助码「每字最多辅码位数」「词组任意位置匹配」 | e55af67 | ✅ 清单驱动，方案表单页自动出现 |
+| 联想「模型排序」 | 0332be0 | ⛔ 首版安装包不带联想小模型，开关按 `HARMONY_HIDDEN_KEYS` 隐藏；带上模型后去掉 |
 | 键盘内提示：键盘开着时提示写在条区顶上的一行细字里，不弹 Toast 压住按键；切方案、中英、标点等键面看得到的状态不再提示；操作结果立即显示，出错用警示色；键盘收起、只用物理键盘、电脑形态时仍弹 Toast | 7230795 | ✅ `keyboard/NoticeQueue.ets`、`pages/Keyboard.ets` 的提示行；绑定层提示事件带类别（`noticeKind`）；host 单测 `NoticeQueue.test.ts`、模拟器 [99]（`emu-cases/keyboard-notice.sh`） |
 
 切换输入法（鸿蒙独有的做法）：安卓弹系统选择框；鸿蒙的系统选择框接口已废弃，键盘里自己画一张卡片，列已启用的

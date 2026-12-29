@@ -1177,7 +1177,7 @@ export class ImeController implements ImeHub {
       this.abandonComposition();
     }
     if (!this.hasInlineComposition) {
-      this.reportPrecedingText();
+      this.reportCursor(newBegin !== newEnd);
     }
   }
 
@@ -1199,6 +1199,18 @@ export class ImeController implements ImeHub {
   private reportPrecedingText(): void {
     const text = this.directInput ? '' : this.editor.textBefore(PRECEDING_CHARS);
     this.session.setPrecedingText(text);
+  }
+
+  /**
+   * 光标变动后把光标前后的正文报给核心：核心分辨是不是自己上屏的回声，用户挪了光标就按新位置
+   * 出光标联想（`[mobile.association] cursor`）。密码框不读。
+   */
+  private reportCursor(selection: boolean): void {
+    if (this.directInput || !this.editor.connected) {
+      this.session.setPrecedingText('');
+      return;
+    }
+    this.session.cursorMoved(this.editor.textBefore(PRECEDING_CHARS), this.editor.textAfter(PRECEDING_CHARS), selection);
   }
 
   /**

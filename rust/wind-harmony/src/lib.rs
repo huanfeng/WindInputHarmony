@@ -673,6 +673,13 @@ impl WindCore {
         self.core.set_preceding_text(text);
     }
 
+    /// 光标被挪动或正文被改过之后报（没有组合区时）：光标前后各几十个字，`selection` = 有选区。
+    /// 核心自己分辨是不是自己上屏的回声；用户挪了光标就收掉旧联想，开着光标联想时按新位置出联想
+    /// （候选经界面回调推来）。返回是否出了联想。
+    pub fn cursor_moved(&self, before: String, after: String, selection: bool) -> bool {
+        self.core.cursor_moved(before, after, selection)
+    }
+
     /// 暂停 / 恢复学习（无痕）。每次 inputStart 都要按当前输入框显式传一次。
     pub fn set_learning_suspended(&self, on: bool) {
         self.core.set_learning_suspended(on);
@@ -1157,14 +1164,78 @@ impl WindCore {
         self.core
             .phrases()
             .into_iter()
-            .map(|p| PhraseInfo {
-                code: p.code,
-                text: p.text,
-                enabled: p.enabled,
-                is_system: p.is_system,
-                preview: p.preview,
+            .map(PhraseInfo::from)
+            .collect()
+    }
+
+    /// 系统短语组（随包在前、用户层在后）。
+    pub fn phrase_groups(&self) -> Vec<PhraseGroupInfo> {
+        self.core
+            .phrase_groups()
+            .into_iter()
+            .map(|g| PhraseGroupInfo {
+                id: g.id,
+                label: g.label,
+                builtin: g.builtin,
+                enabled: g.enabled,
+                entries: g.entries,
+                off_schemas: g.off_schemas,
+                broken: g.broken,
             })
             .collect()
+    }
+
+    /// 整组开 / 关一个系统短语组。
+    pub fn phrase_group_set_enabled(&self, id: &str, enabled: bool) -> Result<(), String> {
+        self.core.phrase_group_set_enabled(id, enabled)
+    }
+
+    /// 用户短语分库；第一个是「默认」库（`name` 为空串）。
+    pub fn phrase_libs(&self) -> Vec<PhraseLibInfo> {
+        self.core
+            .phrase_libs()
+            .into_iter()
+            .map(|l| PhraseLibInfo {
+                name: l.name,
+                enabled: l.enabled,
+                entries: l.entries,
+                off_schemas: l.off_schemas,
+                broken: l.broken,
+            })
+            .collect()
+    }
+
+    /// 整库开 / 关一个分库（`name` 空串 = 默认库）。
+    pub fn phrase_lib_set_enabled(&self, name: &str, enabled: bool) -> Result<(), String> {
+        self.core.phrase_lib_set_enabled(name, enabled)
+    }
+
+    /// 一个分库的全部条目（默认库的在 `phrases` 里）。
+    pub fn phrase_lib_entries(&self, name: &str) -> Result<Vec<PhraseInfo>, String> {
+        let list = self.core.phrase_lib_entries(name)?;
+        Ok(list.into_iter().map(PhraseInfo::from).collect())
+    }
+
+    /// 往分库加一条。
+    pub fn phrase_lib_add(&self, name: &str, code: &str, text: &str) -> Result<(), String> {
+        self.core.phrase_lib_add(name, code, text)
+    }
+
+    /// 从分库删一条。
+    pub fn phrase_lib_remove(&self, name: &str, code: &str, text: &str) -> Result<(), String> {
+        self.core.phrase_lib_remove(name, code, text)
+    }
+
+    /// 开 / 关分库里的一条。
+    pub fn phrase_lib_entry_set_enabled(
+        &self,
+        name: &str,
+        code: &str,
+        text: &str,
+        enabled: bool,
+    ) -> Result<(), String> {
+        self.core
+            .phrase_lib_entry_set_enabled(name, code, text, enabled)
     }
 
     /// 开 / 关一条短语（出厂关着的系统短语在这里打开）。
@@ -1515,6 +1586,50 @@ pub struct PhraseInfo {
     pub is_system: bool,
     /// 候选上显示的样子（日期按此刻展开、组展开成前几项）；求值落空为空串
     pub preview: String,
+    /// 所属系统短语组的 id；用户短语为空串
+    pub group: String,
+}
+
+impl From<wind_mobile::Phrase> for PhraseInfo {
+    fn from(p: wind_mobile::Phrase) -> Self {
+        Self {
+            code: p.code,
+            text: p.text,
+            enabled: p.enabled,
+            is_system: p.is_system,
+            preview: p.preview,
+            group: p.group,
+        }
+    }
+}
+
+/// 一个系统短语组：只读，可整组开关。
+#[cfg_attr(target_env = "ohos", napi_attr(object))]
+#[derive(Debug, Clone)]
+pub struct PhraseGroupInfo {
+    pub id: String,
+    pub label: String,
+    /// 随包自带；否则是用户装的或同步来的
+    pub builtin: bool,
+    pub enabled: bool,
+    pub entries: u32,
+    /// 不生效的方案 id
+    pub off_schemas: Vec<String>,
+    /// 文件读不了或解析失败
+    pub broken: bool,
+}
+
+/// 一个用户短语分库；`name` 为空串的是「默认」库。
+#[cfg_attr(target_env = "ohos", napi_attr(object))]
+#[derive(Debug, Clone)]
+pub struct PhraseLibInfo {
+    pub name: String,
+    pub enabled: bool,
+    pub entries: u32,
+    /// 不生效的方案 id
+    pub off_schemas: Vec<String>,
+    /// 文件读不了或解析失败
+    pub broken: bool,
 }
 
 /// 词库导入结果的一段。用户词段（`userWords`）看 added / updated / unchanged，其余段看 imported；
