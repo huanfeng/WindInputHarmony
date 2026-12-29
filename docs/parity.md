@@ -5,13 +5,13 @@
 
 对照基线：WindInputAndroid `7572c0f`（2026-12-10，v0.6.0-beta.1）。安卓侧后续有改动时，按 `git log 7572c0f..` 增补本表。
 
-## 安卓 0.6.0 新增、鸿蒙尚未跟进（2026-12-11 盘点）
+## 安卓 0.6.0 新增（2026-12-11 盘点，2026-12-29 更新）
 
 | 功能 | 安卓 | 状态 |
 | --- | --- | --- |
-| 设备互联：局域网剪贴板同步、互通圈与配对码、对端状态 | ClipSync*, PeerState, NotifyGate（32be9a5、9f849b4） | ⬜ Rust 绑定未暴露局域网句柄 |
-| 系统分享「发送到（清风）」、互传任意文件 | Share*, Transfer*（993f066、e16055d） | ⬜ 依赖设备互联 |
-| 同步页改版（整行点进的子页、向导每步一页）、同步密钥查看 / 复制 / 更换 | SyncKeyCard, SyncKeyModel（23c33d3、50288b0） | ⬜ 鸿蒙是改版前的同步页，可查看与复制密钥，不能更换 |
+| 设备互联：局域网剪贴板同步、互通圈与配对码、对端状态 | ClipSync*, PeerState, NotifyGate（32be9a5、9f849b4） | 🚧 `ipc/LinkHub.ets`、`ipc/LinkPlatformIo.ets`、`inputmethod/SystemClip.ets`、`core/Clip*.ets`、`settings/sync/Clip*.ets`、`settings/ui/SyncClipCards.ets`；证据：host `LinkHub.test.ts` 等、Rust `sync_handle.rs`。**未在模拟器或真机上跑过**，局域网发现与两台设备互通未验证；做法上的差别见「平台差异决定」 |
+| 系统分享「发送到（清风）」、互传任意文件 | Share*, Transfer*（993f066、e16055d） | 🚧 `shareability/`、`pages/ShareTo.ets`、`settings/LinkClient.ets`、`settings/ui/TransferScreens.ets`、`core/Transfer*.ets`；证据：host `ShareModel.test.ts`、`ShareInput.test.ts`、`TransferBoard.test.ts` 等。**未在模拟器或真机上跑过** |
+| 同步页改版（整行点进的子页、向导每步一页）、同步密钥查看 / 复制 / 更换 | SyncKeyCard, SyncKeyModel（23c33d3、50288b0） | 🚧 `settings/ui/Sync*.ets`、`settings/sync/{SyncKeyModel,KeyUiState,SyncPageModel}.ets`；证据：host `KeyUiState.test.ts`、`SyncLinkWizard.test.ts` 等。界面未在模拟器上跑过 |
 | 未捕获异常记录（诊断信息里的崩溃段）、界面轨迹 | CrashLog, UiTrace | ⬜ |
 | 逗号句号选候选、粘贴建议停留时间、码表「切分输入」 | fef17a6、993f066、ebaf749 | ✅ 90d768e |
 | 振动高级选项（原语 / 调幅 / 唤醒 / 预热 / 类别） | 7471963 | ⛔ 安卓 Vibrator 专有调校，鸿蒙不显示（`HARMONY_HIDDEN_KEYS`） |
@@ -32,8 +32,7 @@
 （设置页不是当前输入法，切不了）。`inputmethod/ImeChoices.ets`、host 单测 `ImeChoices.test.ts`、模拟器 [100] [100a] [100b]
 （`emu-cases/ime-switch.sh`）。鸿蒙 PC 上键盘没显示时没处画卡片，直接去系统设置「键盘」页，未实测。
 
-键盘内提示的平台差异：鸿蒙端目前只有引擎提示与撤销 / 重做 / 语音三处会提示，没有剪贴板同步与互传的后台消息，
-合并计数、延后显示的规则已随队列移植但暂无来源；提示行未接读屏的实时播报。
+键盘内提示的平台差异：提示行未接读屏的实时播报。收到剪贴板 / 图片 / 文件的后台消息已接上，未在模拟器上看过。
 
 平台差异：坐标用 vp（安卓是像素），核心按键尺寸归一，结果相同。键缝里的点按，鸿蒙仍归同一行中心最近的键
 （安卓按矩形边最近），未对齐。
@@ -92,7 +91,7 @@
 | P3 | 展开候选面板（读法栏） | panels/ExpandedCandidatesWindow | panels/ | 6 | ✅ |
 | P4 | 分类符号页（常用 54 + symbol_pages.toml、锁定、最近） | panels/SymbolWindow, SymbolPages | panels/ | 6 | ✅ |
 | P5 | 表情面板（8 类 + 最近） | panels/EmojiWindow, EmojiData | panels/ | 6 | ✅ |
-| P6 | 剪贴板面板与存储（50 条、置顶、clipboard.json） | panels/ClipboardWindow, core/ClipboardStore | panels/, core/ | 6 | ✅ |
+| P6 | 剪贴板面板与存储（50 条、置顶、clipboard.json） | panels/ClipboardWindow, core/ClipboardStore | panels/, core/ | 6 | 🚧 来源标注、图片条目、粘贴控件（设备互联带来的部分）未在模拟器上跑过，其余 ✅ |
 | P7 | 文本编辑面板（选择模式、撤销重做） | panels/TextEditingWindow | panels/ | 6 | ✅（撤销 / 重做见平台差异） |
 | I1 | 输入框适配：密码直输、数字/电话框、回车键动作、学习暂停 | service, LearningPolicy | inputmethod/ | 4 | ✅（密码框见平台差异） |
 | I2 | 组合态清理、光标前文、自动大写、自动空格、联想悬停 | service, AssocHold | inputmethod/ | 5 | ✅ |
@@ -107,7 +106,7 @@
 | S6 | 关于：隐私、许可、诊断、反馈、更新检查 | About, Privacy, Licenses, Diagnostics, Update* | settings/ | 7 | ✅（更新检查渠道待定） |
 | S7 | 高级：日志级别、恢复默认（键盘/输入/方案） | ResetSection, SettingsReset | settings/ | 7 | ✅ |
 | S8 | 首页引导（启用/切换/试一试）与试打页 | HomeScreen, TestPadActivity | pages/ | 7 | ✅（分栏时收成左栏一行） |
-| Y1 | 数据同步（官方/WebDAV/S3、向导、设备、冲突、OAuth） | SyncModel, SyncSection, SyncHub, OAuthCallbackActivity | settings/sync/ | 8 | 🚧 官方 / WebDAV / S3、向导、设备、OAuth 回跳已做；安卓 0.6.0 的同步页改版与「更换同步密钥」未跟进 |
+| Y1 | 数据同步（官方/WebDAV/S3、向导、设备、冲突、OAuth） | SyncModel, SyncSection, SyncHub, OAuthCallbackActivity | settings/sync/ | 8 | 🚧 官方 / WebDAV / S3、向导、设备、OAuth 回跳已做；同步页改版与「更换同步密钥」已跟进，改版后的界面未在模拟器上跑过 |
 
 ## 平台差异决定
 
@@ -126,6 +125,15 @@
 | 文件关联打开 .wpkg | `module.json5` skills 声明 uri/type | 待定 |
 | 密码框直输（不进引擎、不学习） | ArkUI 密码框由系统安全键盘接管，第三方输入法收不到 inputStart（实测）；直输分支保留给拿得到的密码类 pattern | 🔀 |
 | 剪贴板历史跳过敏感内容（安卓 IS_SENSITIVE） | 鸿蒙剪贴板无通用敏感标记；本包复制同步密钥 / 配置文本时在 PasteDataProperty.tag 打 CLIP_SENSITIVE_TAG 并设 LOCALDEVICE，输入法据此跳过；其它应用复制的密码无从识别 | 🔀 |
+| 设备互联：自动读取其他应用复制的内容并发出 | 读系统剪贴板要 `READ_PASTEBOARD`（受限权限，须先向应用市场申请），输入法没有豁免，未获批前不声明。没有权限时剪贴板面板顶上放系统的粘贴控件，点一下读一次，进历史并发给同圈设备；剪贴板历史与粘贴建议也因此收不到其他应用复制的内容。代码按运行时是否授权切换，权限批下来后声明即可 | 🔀 未实测 |
+| 设备互联：键盘收起后 10 分钟内复制的下次发出 | 键盘收起后输入法进程被系统回收，不保留；文案不写这一条 | 🔀 |
+| 互传文件：前台服务保活、通知栏进度与取消 | 输入法扩展不能申请长时任务。键盘收起且「互传记录」没开着时进程被回收，**传输会中断**；界面写明 | 🔀 |
+| 互传文件：收到后自动存进「下载/清风接收」，点通知打开文件或目录 | 扩展写不了公共目录：先放应用私有目录并登记，通知点进「互传记录」，点「保存」后存进「下载/包名」。没有「打开接收文件夹」与「点通知打开」设置（系统没有打开指定目录的接口） | 🔀 |
+| 互传文件：通知上的「接受 / 拒绝」、通知不可用时自动弹出接收页 | 通知只带点击进页；通知不可用时在键盘上提示去「互传记录」确认，不自动跳页（鸿蒙上是整页设置，会收起键盘打断输入） | 🔀 |
+| 分享入口随「文件互传」开关显示 / 隐藏 | 鸿蒙的分享入口是静态声明，一直在；没开时页面说明原因 | 🔀 |
+| 点选同步来的图片：输入框支持时直接插入 | InputClient 没有插入图片的接口，一律写进系统剪贴板并提示长按粘贴 | 🔀 |
+| 组播锁、开着本机热点时也能互联 | 没有公开的组播锁接口（是否影响发现未实测）；应用看不到热点网卡，只开热点、没连 Wi-Fi 时不启动互联 | 🔀 |
+| 同步与互联要求能联网 | 系统的「基础访问模式」可能限制输入法联网，应用只能查不能改：同步页查到时提示去系统设置开启完整访问 | 🔀 未实测 |
 | 编辑面板撤销 / 重做（发 Ctrl+Z / Ctrl+Shift+Z） | InputClient 不能发按键，ExtendAction 无 UNDO/REDO（实测硬发 1、2 无效）；按钮只弹「此输入框不支持撤销」 | 🔀 |
 
 
@@ -187,8 +195,8 @@
 | settings/KeymapEditModelTest.kt | 6 | tests/host/settings/KeymapEditModel.test.ts · 6 例 | ✅ |
 | settings/MoreSettingsTest.kt | 4 | tests/host/settings/MoreSettings.test.ts · 4 例 | ✅ |
 | settings/NoticesTest.kt | 4 | tests/host/settings/Notices.test.ts · 5 例 | ✅ |
-| settings/OAuthCallbackGateTest.kt | 6 | Stage 8（同步登录回跳）| ⬜ |
-| settings/PrivacyPolicyTest.kt | 2 | tests/host/settings/PrivacyPolicy.test.ts · 1 例，跳过 1 | 🚧 |
+| settings/OAuthCallbackGateTest.kt | 6 | tests/host/settings/sync/OAuthCallbackGate.test.ts · 7 例 | ✅ |
+| settings/PrivacyPolicyTest.kt | 2 | tests/host/settings/PrivacyPolicy.test.ts · 2 例 | ✅ |
 | settings/QuickSourcesTest.kt | 10 | tests/host/settings/QuickSources.test.ts · 10 例 | ✅ |
 | settings/RawConfigValueTest.kt | 2 | tests/host/settings/RawConfigValue.test.ts · 2 例 | ✅ |
 | settings/SchemaDetailTest.kt | 5 | tests/host/settings/SchemaDetail.test.ts · 5 例 | ✅ |
@@ -202,7 +210,7 @@
 | settings/SettingsManifestTest.kt | 28 | tests/host/settings/SettingsManifest.test.ts · 28 例 | ✅ |
 | settings/SettingsResetTest.kt | 7 | tests/host/settings/SettingsReset.test.ts · 7 例 | ✅ |
 | settings/StatsDevicesTest.kt | 6 | tests/host/settings/StatsDevices.test.ts · 6 例 | ✅ |
-| settings/SyncModelTest.kt | 107 | Stage 8（同步）| ⬜ |
+| settings/SyncModelTest.kt | 107 | tests/host/settings/sync/SyncModel.test.ts · 122 例 | ✅ |
 | settings/UpdateAutoTest.kt | 4 | tests/host/settings/UpdateAuto.test.ts · 6 例 | ✅ |
 | settings/UpdateCheckTest.kt | 12 | tests/host/settings/UpdateCheck.test.ts · 13 例 | ✅ |
 | skin/BuiltinSkinsTest.kt | 9 | tests/host/skin/BuiltinSkins.test.ts · 9 例 | ✅ |
@@ -210,6 +218,22 @@
 | skin/SkinParserTest.kt | 18 | tests/host/skin/SkinParser.test.ts · 19 例 | ✅ |
 | skin/SkinRuntimeGoldenTest.kt | 5 | tests/host/skin/SkinRuntimeGolden.test.ts · 5 例 | ✅ |
 | skin/SkinSlotsTest.kt | 9 | tests/host/skin/SkinSlots.test.ts · 9 例，跳过 1 | 🚧 |
+| core/ClipEntriesTest.kt | 11 | tests/host/core/ClipEntries.test.ts · 11 例 | ✅ |
+| core/ClipGateTest.kt | 56 | tests/host/core/ClipGate.test.ts · 56 例 | ✅ |
+| core/ClipImagesTest.kt | 19 | tests/host/core/ClipImages.test.ts · 22 例 | ✅ |
+| core/NotifyGateTest.kt | 7 | tests/host/core/NotifyGate.test.ts · 5 例；安卓 13 以下、应用级总开关两例无对应 | ✅ |
+| core/ReceiveStoreTest.kt | 7 | tests/host/core/ReceiveStore.test.ts · 8 例 | ✅ |
+| core/TransferBoardTest.kt | 8 | tests/host/core/TransferBoard.test.ts · 10 例 | ✅ |
+| core/TransferMenuTest.kt | 9 | tests/host/core/TransferMenu.test.ts · 8 例；打开所在目录一例无对应 | ✅ |
+| core/TransferPolicyTest.kt | 11 | tests/host/core/TransferPolicy.test.ts · 4 例；前台服务启停 8 例无对应（鸿蒙没有前台服务） | ✅ |
+| core/TransferTempTest.kt | 2 | tests/host/core/TransferTemp.test.ts · 2 例 | ✅ |
+| core/ReceiveOpenTest.kt | 12 | 鸿蒙没有「点通知打开」的选择，见平台差异 | ⛔ |
+| core/TransferFeatureTest.kt | 3 | 鸿蒙不能运行时停用分享入口，见平台差异 | ⛔ |
+| core/TransferManifestTest.kt | 5 | 安卓清单与渠道的核对，鸿蒙无对应物 | ⛔ |
+| settings/PeerStateTest.kt | 3 | tests/host/settings/PeerState.test.ts · 3 例 | ✅ |
+| settings/ClipSyncModelTest.kt | 33 | tests/host/settings/sync/ClipSyncModel.test.ts · 33 例 | ✅ |
+| settings/ShareInputTest.kt | 29 | tests/host/settings/sync/ShareInput.test.ts · 34 例 | ✅ |
+| settings/SyncKeyModelTest.kt | 13 | tests/host/settings/sync/SyncKeyModel.test.ts · 13 例 | ✅ |
 
 ## 端到端用例对照（emu-test，同编号）
 

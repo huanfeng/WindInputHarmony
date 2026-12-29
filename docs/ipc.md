@@ -10,7 +10,8 @@
 | 文件 | 内容 | host 测试 |
 |---|---|---|
 | `ipc/RpcProtocol.ets` | 帧格式、分片 / 重组、发送队列、客户端（超时 / 认领）与服务端协议核心 | `tests/host/ipc/RpcProtocol.test.ts` |
-| `ipc/RpcMethods.ets` | 方法表：`core.*` 白名单分派、`file.*`、`rpc.*`、`diag.*`、`sync.*` | `RpcMethods.test.ts` |
+| `ipc/RpcMethods.ets` | 方法表：`core.*` 白名单分派、`file.*`、`rpc.*`、`diag.*`、`sync.*`、`link.*` | `RpcMethods.test.ts` |
+| `ipc/LinkHub.ets` | 设备互联的引擎启停、收件登记与 `link.*` 分派（平台经 `LinkPlatformIo.ets` 注入） | `LinkHub.test.ts` |
 | `ipc/SyncRpc.ets` | 输入法进程里的同步句柄持有与 `sync.*` 分派、键盘弹出时的 syncIfDue 闸门 | `SyncRpc.test.ts` |
 | `ipc/RpcBackends.ets` | 设置纯逻辑注入接口的 RPC 实现（ConfigBackend / SchemeFormIo / TextFile / 同步代理） | `RpcBackends.test.ts` |
 | `ipc/RpcServer.ets` | 输入法进程侧：CommonEvent 订阅、fileIo 实现、宿主（DeferredSession）接线 | 模拟器 |
@@ -98,7 +99,8 @@ W1|<Q|A>|<id>|<seq>|<total>|<sliceLen>|<片段>
 | `mobile` | `<files>/user/mobile` | keyboard.toml、keymap.toml、keymap_editor.toml、skin_prefs.toml、skins/、icons/、符号页覆盖 |
 | `local` | `<files>/local` | sync/settings.toml 是否存在（统计页）、缓存 |
 | `data` | `<files>/data` | 出厂数据，**只读**（布局 / 符号页 / 皮肤的内置版本、LogLevel 的出厂配置） |
-| `tmp` | `<files>/rpc-tmp` | 方案包、词库导入文件、导出文件的暂存 |
+| `tmp` | `<files>/rpc-tmp` | 方案包、词库导入文件、导出文件的暂存；`link-out/` 下是要发给别的设备的文件，发完即删 |
+| `receive` | `<files>/transfer` | 互传收到、等用户保存的文件，**只读**（保存后由 `link.saved` 删） |
 
 | 方法 | 参数 | 结果 |
 |---|---|---|
@@ -125,6 +127,24 @@ user/schemas、themes、extensions、mobile/skins 的目录大小（SyncModel.lo
 | `rpc.echo` | {data} 原样返回（通道自检 / 测速） |
 | `diag.info` | 输入法进程侧诊断文本（进程、核心状态、丢键统计、extra 段）。hilog 应用读不到，日志尾部另议 |
 | `sync.<op>` | 同步句柄 WindSync 的 getSettings / setSettings / status / command / syncIfDue（位置参数数组，`ipc/SyncRpc.ets`）。句柄在输入法进程里第一次用到时建（等核心就绪，进程内唯一）；`command` 走绑定层 `commandAsync`（工作线程等回执，最长 60 s，不占按键线程）；键盘弹出时 `RpcServer.kickSync` 到期起一轮（同安卓 SyncHub.syncIfDue，没有 sync/settings.toml 时不建句柄）；输入法进程退出时 shutdown，之后回 `unavailable` |
+
+### `link.<op>`（设备互联，对象参数，`ipc/LinkHub.ets`）
+
+| op | 参数 | 结果 |
+|---|---|---|
+| `status` | — | {basicMode, groupDir, readClipboard}：输入法是否在基础访问模式、共享目录是否可用、能否直接读系统剪贴板 |
+| `transfers` | — | {items, received, reason}：互传列表、收到未保存的、引擎没起来的原因（ShareReason）。**取一次就算接收页开着**，8 秒没再来取自动收；页面关时发 `pageClose` |
+| `accept` / `reject` / `cancel` | id | 失败原因或 null |
+| `clearEnded` | — | 清掉几条 |
+| `export` | id | 收到的那份拷进共享目录后的相对路径；没有共享目录为 null（改用 `file.readBytes` 从 `receive` 根分段读） |
+| `saved` / `discard` | id（, uri） | 已存进公共目录 / 不要了：删私有的那份、去掉登记 |
+| `shareStart` / `shareEnd` | — | 「发送到」会话；最长 5 分钟，页面自己续 |
+| `shareStatus` / `shareReady` / `peers` | — | ShareReason / 布尔 / SharePeer[] |
+| `sendText` | key, text | {kind, limit}；会话不在或正在发时 null |
+| `sendImage` / `sendFile` | key, root, path（, peer, name, size） | 同上（文件另有 id）。path 须在 tmp / group 根的 `link-out/` 下；暂存文件发完即删；`sendFile` 回 null 时留着，页面可直接重发，`sendImage` 不论结果都删 |
+| `transfer` | id | 列表里的一份或 null |
+
+方向只有「设置进程问、输入法进程答」，没有推送；页面开着时定时来取。
 
 ## 模拟器验证（pages/dev/RpcDev）
 
@@ -201,5 +221,7 @@ hilog `RpcDev …` 断言（DevEco 模拟器 API 26）：
 - 设置 App：`RpcClient.groupDir(ctx)` 有值就把方案包 / 词库导入文件直接写进去，核心方法传 `group:<相对路径>`
   （schemePreview / schemeImport），文件方法用 `root: 'group'`；导出（dictExport 的文本、诊断包）由输入法进程写进
   group 根，设置 App 直接读。
-- `groupDir` 为 null（签名没带共享组）时退回 `upload` / `download`（tmp 根，1 MB 一段）。
+- `groupDir` 为 null（签名没带共享组）时退回 `upload` / `download`（tmp 根，1 MB 一段）。互传文件用流式的
+  `uploadFd` / `downloadFd`，不把整个文件读进内存；按约 2.2 MB/s 估算，100 MB 约 45 秒、1 GB 约 8 分钟，
+  其间输入法进程的 JS 线程要做 base64，按键可能变慢（未实测）。
 - 共享目录里的临时文件用完即删（调用方负责）。
