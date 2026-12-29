@@ -132,7 +132,7 @@ describe('SchemeFormValues', () => {
       text: () => '',
       choice: () => '',
       summary: () => '全局',
-      set: (_item, value) => { written.push(value); return null; },
+      set: (_item, value) => { written.push(value); global.version++; return null; },
       customized: (items) => items,
       reset: () => null,
     };
@@ -142,7 +142,9 @@ describe('SchemeFormValues', () => {
     expect(v.available(autoCap)).toBe(true);
     expect(v.bool(autoCap)).toBe(true);
     expect(v.summary(autoCap)).toBe('全局');
+    const before = v.version;
     expect(v.set(autoCap, false)).toBeNull();
+    expect(v.version, '改键盘项也要看得出变化').not.toBe(before);
     expect(written).toEqual([false]);
     expect(io.calls.length, '键盘项不经方案写口').toBe(0);
   });
