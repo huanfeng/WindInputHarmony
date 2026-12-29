@@ -30,5 +30,5 @@ reset_pad
 
 skip_section "[41] 首次使用：第一次弹键盘先出方案卡片，选完不再出" "做不出：已弹过的标记存在输入法进程的 ime_onboarding 偏好（preferences，不是文件）里，hdc shell 进不了沙箱、RPC 的文件根（user / mobile / local / data / tmp）也够不到偏好目录；清它要给输入法进程加一条 RPC，属产品代码"
 skip_section "[42] 无障碍：键与候选是读屏看得见、可按的虚拟节点" "暂保持：另一任务正在给键盘与候选栏加虚拟节点（dumpLayout 里键、候选已是 Text 节点，读屏名与可操作性待该任务验收后再写断言，同安卓 uiautomator --windows 的那组节点）"
-skip_section "[79] 系统输入法子类型：标签是方案名，当前子类型随方案切换" "鸿蒙子类型只能在 input_method_config.json 里静态声明，不能按方案动态注册（见 hub-port-status），平台不适用"
+skip_section "[79] 系统输入法列表只有一项，切方案不增加" "鸿蒙的子类型是静态声明的，由单元测试 InputMethodConfig.test.ts 守着"
 

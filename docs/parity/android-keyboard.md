@@ -145,7 +145,7 @@
 | 切换 | 切方案 / 中英前收尾 | 有编码时：全键盘等价按回车（上屏字母原文）；九宫格直接清掉（缓冲是数字，无意义）。 | S:895-898, 1497, 1690 | `core.press(Enter)` / `core.keyDown(ESC)` | 无 |
 | 切换 | 中英键 | 在中文方案与英文方案之间切。英文回中文的目标优先级：引擎当前报的非英文方案 > 持久化 `last_chinese_schema` > `pinyin`。没有英文方案则退回 `EngineCmd.English`（系统英文模式，字母直出）。 | S:1494-1518 | `core.runCommand(SelectSchema / English)`、`core.schemas` | SharedPreferences `ime_state` |
 | 切换 | 切走前中文方案记忆 | 切方案或选英文时记下切走前的中文方案 id。 | S:1515, 1683-1688 | 无 | 同上 |
-| 切换 | 系统子类型同步 | API34+ 把每个方案注册为附加子类型（标签是方案名，英文 `en_US`，其余 `zh_CN`）并同步当前子类型。用户在系统切换器里选了方案就切过去。冷启动**不**按系统子类型改方案，以引擎记住的为准。自同步回调有防回环。引擎还没报到位期间（最多 15s）不拿旧状态回写系统。 | SchemaSubtypes.kt:68-104；S:1538-1579 | `core.schemas`、`core.runCommand(SelectSchema)` | `InputMethodManager.setAdditionalInputMethodSubtypes`、`setExplicitlyEnabledInputMethodSubtypes`、`switchInputMethod`、`onCurrentInputMethodSubtypeChanged` |
+| 切换 | 系统输入法列表 | 只有「清风输入法」一项，不随方案增减；方案在键盘里切换（工具栏「键盘」、长按中英键） | method.xml | 无 | 无 |
 | 首次使用 | 方案卡片 | 第一次在 `CLASS_TEXT` 且非密码、非学习暂停的输入框弹键盘时，弹「选一个输入方案（以后长按中英键随时换）」，**点外面不收**。卡片真弹出来才记已弹（`first_pick_shown`），核心未就绪时不弹，就绪回调再试。 | S:1619-1634, 1630 | `core.schemas` | SharedPreferences `ime_onboarding` |
 | 物理键盘 | 映射 | 空格、回车（含小键盘）、退格；其余取 `getUnicodeChar(metaState)`，只收 0x21–0x7E：`a-z` 为 Text，`A-Z` 为 Text(小写) 且 shifted=true，其它可见 ASCII 为 Text。带 Ctrl / Alt / Meta 一律不接。 | HardwareKeys.kt:26-41 | `core.press(..., KeySource.PHYSICAL)` | `KeyEvent` |
 | 物理键盘 | Esc | composing 时放弃组合并吃掉，否则交回系统。 | S:521-525 | `core.keyDown(ESC)` | 无 |

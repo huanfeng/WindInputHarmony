@@ -13,7 +13,7 @@ import { ReceiveStore } from '../core/ReceiveStore';
 import { TransferItem } from '../core/TransferBoard';
 import { TransferPolicy } from '../core/TransferPolicy';
 import { StaleDirFs, TransferTemp } from '../core/TransferTemp';
-import { javaStringHashCode } from '../service/SchemaSubtypes';
+import { javaStringHashCode } from '../service/JavaHash';
 import { LinkPlatform, LinkStatus, ReceivedFile } from './LinkHub';
 import { LINK_OUT_DIR } from './RpcMethods';
 import { RPC_BUNDLE } from './RpcProtocol';

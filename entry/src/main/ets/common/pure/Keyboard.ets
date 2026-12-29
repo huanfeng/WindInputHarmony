@@ -56,4 +56,4 @@ import '../../panels/SvgPathData';
 import '../../panels/SymbolCommon';
 import '../../service/AssocHold';
 import '../../service/DeleteUndo';
-import '../../service/SchemaSubtypes';
+import '../../service/JavaHash';

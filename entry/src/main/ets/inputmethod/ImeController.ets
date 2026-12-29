@@ -14,10 +14,8 @@
 //   onUpdateSelection         ← KeyboardDelegate 'selectionChange'
 //   onViewClicked             ← 'selectionChange' 且不是自己的编辑引起的（见 onSelectionChange）
 //   onKeyDown / onKeyUp       ← KeyboardDelegate 'keyEvent'
-//   onCurrentInputMethodSubtypeChanged ← 'setSubtype'（只认出厂静态子类型，见 parity）
 import { inputMethodEngine, InputMethodExtensionContext } from '@kit.IMEKit';
 import { inputMethod } from '@kit.IMEKit';
-import type { InputMethodSubtype } from '@kit.IMEKit';
 import { display } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { BusinessError, deviceInfo } from '@kit.BasicServicesKit';
@@ -105,7 +103,6 @@ import { flattenConfig } from '../settings/ConfigSnapshot';
 import { DesktopCandidateWindow } from '../desktop/DesktopCandidateWindow';
 import { DesktopMenuItem } from '../desktop/DesktopCandidateModel';
 import { DesktopToolbar } from '../desktop/DesktopToolbar';
-import { subtypeIdFor } from '../desktop/SubtypeLogic';
 import { ToolbarAnchor, ToolbarStatus, toolbarCells, toolbarItems } from '../desktop/DesktopToolbarLogic';
 import { EngineCmds } from '../panels/EngineCmds';
 import {
@@ -472,9 +469,6 @@ export class ImeController implements ImeHub {
     this.applyEditorAttribute(attr);
     this.applyEditorScene();
   };
-  private onSubtypeCb = (subtype: InputMethodSubtype): void => {
-    this.onSubtypeSelected(subtype.id);
-  };
   private onClipCb = (): void => {
     this.readSystemClip();
   };
@@ -581,7 +575,6 @@ export class ImeController implements ImeHub {
     this.ability.on('inputStop', this.onStopCb);
     this.ability.on('keyboardShow', this.onShowCb);
     this.ability.on('keyboardHide', this.onHideCb);
-    this.ability.on('setSubtype', this.onSubtypeCb);
     this.delegate.on('selectionChange', this.onSelectionCb);
     this.delegate.on('keyEvent', this.onKeyEventCb);
     this.delegate.on('textChange', this.onTextChangeCb);
@@ -597,7 +590,6 @@ export class ImeController implements ImeHub {
     this.ability.off('inputStop', this.onStopCb);
     this.ability.off('keyboardShow', this.onShowCb);
     this.ability.off('keyboardHide', this.onHideCb);
-    this.ability.off('setSubtype', this.onSubtypeCb);
     this.delegate.off('selectionChange', this.onSelectionCb);
     this.delegate.off('keyEvent', this.onKeyEventCb);
     this.delegate.off('textChange', this.onTextChangeCb);
@@ -670,7 +662,6 @@ export class ImeController implements ImeHub {
       this.clearSwitchHint();
       this.root.bar.setPreparing(false);
       this.refreshSchemaKeys();
-      this.syncSubtype();
       this.root.quick.refresh();
       this.root.select.refresh();
     }
@@ -1579,7 +1570,6 @@ export class ImeController implements ImeHub {
     this.modeLabel = s.iconLabel.length > 0 ? s.iconLabel : (s.chineseMode ? '中' : '英');
     this.latinInput = s.latinInput;
     this.refreshSchemaKeys();
-    this.syncSubtype();
     // 键面标点形态跟引擎的真值走
     this.root.keyboard.chinesePunct = s.chineseMode && s.chinesePunct;
     this.root.quick.updateStatus(s);
@@ -3382,86 +3372,6 @@ export class ImeController implements ImeHub {
     const right = Number(parts[0]);
     const bottom = Number(parts.length > 1 ? parts[1] : '');
     return Number.isFinite(right) && Number.isFinite(bottom) ? { right: right, bottom: bottom } : null;
-  }
-
-  // ── 子类型（任务栏输入法指示）──────────────────────────────────
-
-  /** 系统当前显示的子类型 id；切换在途时已先记成目标 */
-  private shownSubtypeId: string = '';
-  /** 本输入法声明的子类型（第一次同步时向系统取） */
-  private subtypes: InputMethodSubtype[] | null = null;
-  /** 已按当前方案同步过指示（之前系统报来的子类型不当作用户选择） */
-  private subtypeSynced: boolean = false;
-
-  /** 在任务栏菜单里选了子类型：切到同 id 的方案（英文子类型 = 英文方案，同中英键） */
-  private onSubtypeSelected(id: string): void {
-    this.shownSubtypeId = id;
-    // 还没按方案同步过（输入法刚起、系统报的是它记着的子类型）：以方案为准，反过来改指示
-    if (!this.subtypeSynced) {
-      this.syncSubtype();
-      return;
-    }
-    const cur = subtypeIdFor(this.activeSchemaId(), this.latinInput);
-    if (id === cur) {
-      return;
-    }
-    const schemas = this.schemaEntries();
-    const target = this.schemaById(schemas, id);
-    if (target === null) {
-      hilog.warn(DOMAIN, TAG, '子类型 %{public}s 没有对应的已启用方案', id);
-      return;
-    }
-    this.selectSchemaFromKey(schemas, target, null);
-  }
-
-  private activeSchemaId(): string | null {
-    for (const s of this.schemaEntries()) {
-      if (s.active) {
-        return s.id;
-      }
-    }
-    return null;
-  }
-
-  /** 方案 / 中英变了（状态推送、切方案忙完）：任务栏指示跟着换（电脑形态才有任务栏；导入的方案没有子类型，指示不动） */
-  private syncSubtype(): void {
-    // 切方案的命令还在队里时方案列表是旧缓存，按它同步会把指示改错（系统再回调过来就成了误选）：等忙完再同步
-    if (this.desktopToolbar === null || this.session.busy) {
-      return;
-    }
-    const want = subtypeIdFor(this.activeSchemaId(), this.latinInput);
-    if (want === null) {
-      return;
-    }
-    this.subtypeSynced = true;
-    if (want === this.shownSubtypeId) {
-      return;
-    }
-    this.shownSubtypeId = want;
-    const list = this.subtypes;
-    if (list === null) {
-      inputMethod.getSetting().listCurrentInputMethodSubtype().then((l: InputMethodSubtype[]): void => {
-        this.subtypes = l;
-        this.switchSubtype(l, want);
-      }).catch((e: BusinessError): void => {
-        this.shownSubtypeId = '';
-        hilog.warn(DOMAIN, TAG, '取子类型失败：%{public}d %{public}s', e.code, e.message);
-      });
-    } else {
-      this.switchSubtype(list, want);
-    }
-  }
-
-  private switchSubtype(list: InputMethodSubtype[], id: string): void {
-    for (const st of list) {
-      if (st.id === id) {
-        inputMethod.switchCurrentInputMethodSubtype(st).catch((e: BusinessError): void => {
-          this.shownSubtypeId = '';
-          hilog.warn(DOMAIN, TAG, '切换子类型失败：%{public}d %{public}s', e.code, e.message);
-        });
-        return;
-      }
-    }
   }
 
   /** 按配置与输入状态刷新工具栏（电脑版 ui.toolbar.visible / items）；关着或没在输入框里就收起 */

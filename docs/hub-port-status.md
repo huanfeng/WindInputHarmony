@@ -35,7 +35,6 @@
 | onBarTouch / holdWhileShowing / 候选长按菜单 / copyCandidate | 同名 | 复制走 pasteboard |
 | oneHand* / applyOneHand / setOneHand / applyGaps | 同名 + switchOneHandSide | |
 | onCandidateSelected / onNeedMoreCandidates / toggleLanguage | 同名 | |
-| syncSubtypes / applySystemSchema / onCurrentInputMethodSubtypeChanged | syncSubtype / onSubtypeSelected（只在电脑形态同步） | 鸿蒙子类型是静态声明的，只列内置方案；切方案的命令在队里时不同步（方案列表是旧缓存，回调会成误选），忙完再同步 |
 | onKeyLongPress / 首启方案选择 / showSchemaPicker / selectSchemaFromKey / longPress* | 同名 | |
 | onCursorMove / 退格手势（Select / SwipeDelete / Restore / ClearAll…） | 同名 + PanelBackspace | 扩选删 / 删光标前 / 清空的恢复点按删前选区推算（EditorText.anchorAfterDelete）：删完立刻读的光标是删前的 |
 | selectionOf | EditorBridge.selection() | 无 getSelectedText：先记下选中文字再建选区 |
@@ -66,7 +65,7 @@ getSelectedText、发 Ctrl+Z/Ctrl+Shift+Z。
 
 ## 未完成
 
-- 物理键盘专用模式检测、导入方案的子类型、语音输入、撤销/重做（平台限制）、密码框（系统安全键盘接管，平台限制）。
+- 物理键盘专用模式检测、语音输入、撤销/重做（平台限制）、密码框（系统安全键盘接管，平台限制）。
 - mobile/icons 用户图标覆盖未接（面板用内置图标）。
 - getSystemPanelCurrentInsets 是 API 21，compatibleSdkVersion 15 的设备上会走异常分支（底部不补系统条）。
 - 横屏、单手、长按菜单、候选长按卡片、皮肤切换尚未在模拟器上逐项点验。

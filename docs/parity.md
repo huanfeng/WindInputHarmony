@@ -97,7 +97,7 @@
 | I2 | 组合态清理、光标前文、自动大写、自动空格、联想悬停 | service, AssocHold | inputmethod/ | 5 | ✅ |
 | I3 | 中英键、切方案收尾、last_chinese_schema、首次方案卡片 | service | inputmethod/ | 5 | ✅ |
 | I4 | 物理键盘（映射、吃键配对、只露条区） | HardwareKeys, service | inputmethod/ | 5 | 🚧 按键直连引擎已做；「只接实体键盘时只露条区」未做（鸿蒙无「接了实体键盘」的查询接口） |
-| I5 | 系统子类型同步 | SchemaSubtypes | desktop/SubtypeLogic、ImeController.syncSubtype | 5 | 🚧 内置 6 个方案静态声明为子类型（电脑形态任务栏指示随方案、在任务栏菜单选了切方案）；导入方案无子类型 |
+| I5 | 系统输入法列表只有一项 | method.xml | input_method_config.json | 5 | ✅ 只声明「清风输入法」一个子类型，方案在键盘里切换（同安卓） |
 | S1 | 设置框架：清单驱动、engine/android 双来源、恢复默认、ⓘ | settings/SettingsActivity, SettingsManifest, SettingsValues | settings/ | 7 | ✅（含大屏分栏） |
 | S2 | 方案管理：列表/启用/排序/详情表单/复制/删除/隐藏/导入 | SchemeSettingsScreen, SchemeImport* | settings/ | 7 | ✅（含切分输入组） |
 | S3 | 词库：我的词条、添加、导入导出、统计；命令短语 | Dict*, PhrasesSection | settings/ | 7 | ✅ |
@@ -114,7 +114,7 @@
 | --- | --- | --- |
 | 设置页与输入法服务同进程、直接共用核心（CoreAccess） | 鸿蒙输入法扩展独立进程 + 独立沙箱（实测），设置页不持核心，读写经请求/应答转发给输入法进程（见 architecture.md §3） | 🔀 |
 | 用户层在 `getExternalFilesDir`（用户可用文件管理器直接改） | 鸿蒙沙箱外部不可见；`userRoot` 放 `filesDir/user`，提供导入/导出入口替代手改 | 🔀 |
-| 系统输入法子类型（API34 附加子类型） | 鸿蒙子类型只能在 `input_method_config.json` 静态声明：只列内置方案（图标是镂空单字，任务栏按单色模板画），导入的方案没有子类型、指示停在上一个 | 🔀 |
+| 系统输入法列表 | 与安卓一样只有「清风输入法」一项；电脑形态的任务栏图标不随方案变 | ✅ |
 | 设置页平板宽窗口左右分栏（SettingsLayout：非手机且宽 ≥ 600） | 同规则：Navigation 在 Split / Stack 间切换；平板与 PC / 二合一都分栏，PC 拖窄窗口退回单栏 | ✅ |
 | 长按空格「语音输入」转发给系统语音输入法 | 待查鸿蒙是否有可转发的语音输入法 | 待定 |
 | 导航条避让 `nav_avoid`、挖孔 insets | 鸿蒙由面板（Panel）承担避让，设置项不显示（`HARMONY_HIDDEN_KEYS`） | 🔀 |
@@ -137,7 +137,7 @@
 | 编辑面板撤销 / 重做（发 Ctrl+Z / Ctrl+Shift+Z） | InputClient 不能发按键，ExtendAction 无 UNDO/REDO（实测硬发 1、2 无效）；按钮只弹「此输入框不支持撤销」 | 🔀 |
 
 
-## Android 单元测试对照（77 个文件）
+## Android 单元测试对照（76 个文件）
 
 | 安卓测试 | 用例数 | 鸿蒙对应 | 状态 |
 | --- | --- | --- | --- |
@@ -185,7 +185,6 @@
 | panels/SymbolPagesTest.kt | 3 | tests/host/panels/SymbolPages.test.ts · 6 例 | ✅ |
 | service/AssocHoldTest.kt | 3 | tests/host/service/AssocHold.test.ts · 3 例 | ✅ |
 | service/DeleteUndoTest.kt | 29 | tests/host/service/DeleteUndo.test.ts · 29 例 | ✅ |
-| service/SchemaSubtypesTest.kt | 3 | tests/host/service/SchemaSubtypes.test.ts · 3 例 | ✅ |
 | settings/ConfigSnapshotTest.kt | 2 | tests/host/settings/ConfigSnapshot.test.ts · 2 例 | ✅ |
 | settings/DiagnosticsTest.kt | 11 | tests/host/settings/Diagnostics.test.ts · 9 例，跳过 2 | 🚧 |
 | settings/DictBackupTest.kt | 5 | tests/host/settings/DictBackup.test.ts · 5 例 | ✅ |
@@ -341,7 +340,7 @@
 | 76 | 关于：隐私政策页可打开，写明不联网与数据删除方式 | release-prep.sh | ✅ | emu-test 通过（2 项）。鸿蒙隐私政策页没有「启用时的系统提示」一段，改断言「网络权限可随时收回」 |
 | 77 | 关于：分享诊断信息弹出系统分享面板 | release-prep.sh | ✅ | emu-test 通过（1 项）。平台差异：鸿蒙的「诊断包」是导出 zip，弹的是系统文件选择器（保存位置），不是分享面板；断言改成选择器出现 |
 | 78 | 高级：恢复键盘设置清掉 ui.android.*（弹框确认），词库与输入设置不动 | release-prep.sh | ✅ | emu-test 通过（1 项）。设置页的确认框是 AlertDialog，按文字点「恢复」 |
-| 79 | 系统输入法子类型：标签是方案名，当前子类型随方案切换 | release-prep.sh | ⛔ | 鸿蒙子类型只能在 input_method_config.json 里静态声明，不能按方案动态注册（见 hub-port-status），平台不适用 |
+| 79 | 系统输入法列表只有一项，切方案不增加 | release-prep.sh | ✅ | 子类型是静态声明的，由 tests/host/desktop/InputMethodConfig.test.ts 守着 |
 | 80 | 快捷输入：已有重复上屏候选时，上滑数字进缓冲，算式空格上屏结果 | quick-input.sh | ✅ | emu-test 通过（3 项） |
 | 81 | 快捷输入：从工具栏进入，已有重复候选时上滑数字同样进缓冲 | quick-input.sh | ✅ | emu-test 通过（2 项） |
 | 82 | 普通五笔组码时上滑数字：首选上屏再接数字（不选词） | quick-input.sh | ✅ | emu-test 通过（2 项） |

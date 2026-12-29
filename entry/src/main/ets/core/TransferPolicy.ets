@@ -1,6 +1,6 @@
 // 互传的纯判定（移植自安卓 core/TransferPolicy.kt）：文案里的大小与剩余时间、通知点过之后的去留。
 // 前台服务的起停状态机（FgTracker / serviceStep）不移植：鸿蒙没有前台服务。
-import { javaStringHashCode } from '../service/SchemaSubtypes';
+import { javaStringHashCode } from '../service/JavaHash';
 
 /** 通知上点了接受 / 拒绝之后通知怎么办 */
 export enum NotifAfterOp {
