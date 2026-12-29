@@ -268,6 +268,9 @@ describe('子页进出', () => {
     expect(ui.linkText).toBe('');
     expect([ui.secret, ui.importKey]).toEqual(['pw', 'KEY1']);
     expect(api.log).not.toContain('import_link');
+    // 被换掉的导入页组件晚一步才消失，不能清掉刚预填的
+    ui.flowLeftBy(SyncFlow.LINK_IMPORT);
+    expect([ui.secret, ui.importKey, ui.wizFromLink]).toEqual(['pw', 'KEY1', true]);
     ui.flowLeftBy(SyncFlow.WIZARD);
     expect([ui.secret, ui.importKey, ui.wizFromLink]).toEqual(['', '', false]);
   });
@@ -305,6 +308,48 @@ describe('子页进出', () => {
     expect(ui.flow).toBe(SyncFlow.RESET);
     expect(ui.resetKey).toBe('NEWKEY');
     expect(ui.exportedKey).toBe('');
+    // 被换掉的密钥页组件晚一步才消失
+    ui.flowLeftBy(SyncFlow.KEY_VIEW);
+    expect(ui.resetKey).toBe('NEWKEY');
+    ui.flowLeftBy(SyncFlow.RESET);
+    expect(ui.resetKey).toBe('');
+  });
+
+  it('密钥已锁定时在密钥页提交新密钥：转到重置页，密钥已填好', async () => {
+    const { api, ui } = setup();
+    api.statusJson = '{"installed":true,"joined":true,"key_state":"locked"}';
+    await ui.reload();
+    api.handlers.set('export_key', () => '{"key":"OLDKEY"}');
+    ui.openKeyView();
+    await settle();
+    expect(ui.flow).toBe(SyncFlow.KEY_VIEW);
+    ui.key.open();
+    ui.key.edit('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST');
+    ui.key.submit();
+    expect(ui.key.err).toBe('');
+    expect(ui.flow).toBe(SyncFlow.RESET);
+    expect(ui.resetKey).toBe('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST');
+    expect(ui.key.editing).toBe(false);
+  });
+
+  it('配置文本导入官方账号：第一次离开向导就取消登录并清机密', async () => {
+    const { api, pf, ui } = setup();
+    await ui.reload();
+    ui.openLinkImport();
+    api.handlers.set('inspect_link', () => JSON.stringify({ encrypted: false, backend: { type: 'official' }, key: 'KEY1' }));
+    api.handlers.set('login_start', () => '{"id":1,"url":"https://a.example.com/"}');
+    ui.editLinkText('windinput-sync#AAAA');
+    ui.inspectLink();
+    await settle();
+    pf.confirms[0].yes();
+    expect(ui.importKey).toBe('KEY1');
+    ui.wizardNext();
+    await settle();
+    expect(ui.loginWaiting).toBe(true);
+    ui.flowLeftBy(SyncFlow.WIZARD);
+    await settle();
+    expect(api.log).toContain('login_cancel');
+    expect([ui.importKey, ui.wizFromLink]).toEqual(['', false]);
   });
 });
 
