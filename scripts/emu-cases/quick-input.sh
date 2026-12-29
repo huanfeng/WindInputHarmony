@@ -37,9 +37,9 @@ check "空格上屏算式结果 12*3=36" "你好36" "$(get_pad_text)"
 section "[81] 快捷输入：从工具栏进入，已有重复候选时上滑数字同样进缓冲"
 kb_cmd "kb:toolbar_pins=keyboard~emoji~clipboard~text_edit~quick_input"
 reset_pad
-# 先上屏「你好」留下重复候选；退格删掉「好」顺带收起联想，工具栏才露出来
+# 先上屏「你好」留下重复候选；退格删掉「好」后会按「你」再出联想，等它约 5 秒自动收起、工具栏露出来
 tap_keys w q v b SPACE; sleep 0.5
-tap_key BS; sleep 0.5
+tap_key BS; dsleep 6
 check "前提：框里剩「你」" "你" "$(get_pad_text)"
 tb_tap 5; sleep 0.6
 qi_swipe q; qi_swipe w
