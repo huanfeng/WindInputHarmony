@@ -287,7 +287,8 @@ export class RpcServer {
     this.sync = new SyncRpcHost((): Promise<SyncHandleLike> => this.host.whenCoreReady()
       .then((): Promise<Object | null> => session.submit<Object | null>('sync handle', (c: WindCore): Object => {
         const n = deviceNaming(context);
-        return new WindSyncHandle(new WindSync(c, dirs.userRoot, dirs.localRoot, n.name, n.model, n.desktop));
+        return new WindSyncHandle(new WindSync(c, dirs.userRoot, dirs.localRoot, n.name, n.model, n.desktop,
+          filesDir + '/transfer'));
       }, false))
       .then((h: Object | null): SyncHandleLike => h as WindSyncHandle));
     this.host.sync = this.sync;

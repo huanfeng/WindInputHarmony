@@ -37,7 +37,7 @@ pub mod sync;
 pub mod toml_text;
 
 pub use scheme::{SchemeDeleteInfo, SchemeImportInfo, SchemePreviewInfo};
-pub use sync::SyncHandle;
+pub use sync::*;
 /// 提示的类别，从核心原样透出
 pub use wind_mobile::NoticeKind;
 

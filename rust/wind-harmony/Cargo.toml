@@ -10,7 +10,8 @@ crate-type = ["cdylib", "lib"]
 [dependencies]
 # ⚠ **只此一条**通往核心（理由同安卓仓 wind-android/Cargo.toml）：核心怎么重构由门面吸收，
 # 不要在这里另开 path 依赖绕过它。路径假设本仓与主仓并列存放。
-wind-mobile = { path = "../../../WindInput/wind_input/crates/wind-mobile", features = ["candidate-window"] }
+# any-file：互传任意文件（安卓正式版同样编入）。
+wind-mobile = { path = "../../../WindInput/wind_input/crates/wind-mobile", features = ["candidate-window", "any-file"] }
 tracing = "0.1"
 # 只用来读 zip 中央目录里声明的解压后大小（手机端另设更低的上限，见 scheme::MAX_UNPACKED_BYTES）。
 # 与安卓仓、主仓 wind-transfer 同一版本同一组 feature，已在依赖树里，不多编一份代码。

@@ -498,10 +498,10 @@ export class WindCore {
 export class WindSync {
   /**
    * userDir / stateDir 与构造 WindCore 的 userRoot / localRoot 同一个；desktop = 电脑形态（PC / 二合一），
-   * 名册平台名报 harmonyos_pc
+   * 名册平台名报 harmonyos_pc；receiveDir = 互传文件先落的应用私有目录
    */
   constructor(core: WindCore, userDir: string, stateDir: string, deviceName: string, deviceModel: string,
-    desktop: boolean);
+    desktop: boolean, receiveDir: string);
   getSettings(): string;
   setSettings(json: string): string;
   status(): string;
@@ -511,8 +511,92 @@ export class WindSync {
   commandAsync(op: string, argsJson: string): Promise<string>;
   /** 到期则后台起一轮同步并立即返回 true */
   syncIfDue(minIntervalSecs: number): boolean;
+
+  // 局域网剪贴板与互传。返回 Promise 的在工作线程里做；失败的 reject 带可展示的原因
+
+  /** 接上剪贴板收件、写入与互传的事件（一个句柄只接一次），在 ArkTS 线程回调 */
+  setClipListener(listener: (event: ClipEvent) => void): void;
+  /** 应答 ask 不为 0 的事件：是否成功。3 秒内没应答算失败 */
+  clipReply(ask: number, ok: boolean): void;
+  /** 键盘显示 / 收起：起停局域网引擎 */
+  clipStart(): void;
+  clipStop(): void;
+  /** 「发送到」页、互传记录页打开 / 关闭：键盘没显示也拉起引擎 */
+  clipShareSessionStart(): void;
+  clipShareSessionEnd(): void;
+  /** 当前在线的同圈设备；引擎没在运行为空 */
+  clipSharePeers(): SharePeer[];
+  /** 已发出、对方还没取完的份数；答不上来为 -1 */
+  clipSharePending(): Promise<number>;
+  clipSendText(key: string, text: string): Promise<ShareResult>;
+  /** 图片原文件的路径（PNG / JPEG / WebP / GIF / BMP） */
+  clipSendImage(key: string, path: string): Promise<ShareResult>;
+  /** 把 path 处的文件只发给 key；返回后即可删掉该路径。进度与结局经事件报告 */
+  clipSendFile(key: string, path: string, name: string): Promise<ShareFileResult>;
+  transferAccept(id: string): Promise<void>;
+  transferReject(id: string): Promise<void>;
+  transferCancel(id: string): Promise<void>;
+  /** 本机复制了文本；excluded = 来源标了敏感，不发送 */
+  onLocalCopy(text: string, excluded: boolean): void;
+  /** 本机复制了图片（PNG） */
+  onLocalImageCopy(png: Uint8Array): void;
+  /** 向来源设备取原图，成功后经 CLIP_WRITE_IMAGE 事件交回（最多 60 秒） */
+  fetchImage(id: string): Promise<void>;
+  /** 把同步来的文本写进系统剪贴板之前调：随后的复制回调不发出 */
+  writtenByUs(text: string): void;
+
   /** 停止同步线程，幂等 */
   shutdown(): void;
+}
+
+/**
+ * 局域网剪贴板与互传的一条事件。kind：0 收到文本（id from text，flag 该提示）；1 写系统剪贴板（ask text）；
+ * 2 图片预告（id from size，data 缩略图，flag 该提示）；3 写图片（ask，data PNG）；4 提示（text）；
+ * 5 互传收妥（id from name size，code 0 文件 1 图片 2 文本，text 落地路径，flag 已写进剪贴板）；6 没收成（from text）；
+ * 7 待确认（id from name size expiresAtMs，flag 可执行类）；8 进度（id done size outgoing）；
+ * 9 状态（id code text name size from outgoing；code 0 待确认 1 进行中 2 完成 3 拒绝 4 取消 5 失败）
+ */
+export interface ClipEvent {
+  kind: number;
+  id: string;
+  from: string;
+  text: string;
+  name: string;
+  size: number;
+  done: number;
+  expiresAtMs: number;
+  code: number;
+  flag: boolean;
+  outgoing: boolean;
+  /** 不为 0 时要用 clipReply 应答 */
+  ask: number;
+  data: Uint8Array;
+}
+
+export interface SharePeer {
+  /** 发送时原样传回 */
+  key: string;
+  name: string;
+  online: boolean;
+  /** 对方开着文件互传 */
+  files: boolean;
+  /** 版本兼容；false 需升级 */
+  compat: boolean;
+}
+
+/**
+ * kind：ok noPeer offline tooLarge tooLong disabled filesOff peerNoFiles peerIncompatible notRunning empty failed；
+ * limit 只在 tooLarge（MB）与 tooLong（KB）时有值
+ */
+export interface ShareResult {
+  kind: string;
+  limit: number;
+}
+
+/** 发送文件的结果：成功时 id 为这次传输的 id，否则为空 */
+export interface ShareFileResult {
+  result: ShareResult;
+  id: string;
 }
 
 // ── 电脑形态候选窗（鸿蒙 PC / 二合一） ──

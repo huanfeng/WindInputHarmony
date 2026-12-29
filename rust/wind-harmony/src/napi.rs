@@ -13,7 +13,8 @@ use std::sync::Arc;
 
 use napi_derive_ohos::napi;
 use napi_ohos::bindgen_prelude::{
-    AsyncTask, FnArgs, FunctionRef, Result, Uint8Array, Uint8ClampedArray, Unknown,
+    AsyncTask, FnArgs, FunctionRef, Result, ToNapiValue, TypeName, Uint8Array, Uint8ClampedArray,
+    Unknown,
 };
 use napi_ohos::threadsafe_function::{ThreadsafeFunction, ThreadsafeFunctionCallMode};
 use napi_ohos::{Env, Task};
@@ -30,6 +31,7 @@ use crate::{
     SchemePreviewInfo, StatsSummaryInfo, SyncHandle, TooltipSectionStateInfo, TouchKey,
     UiEventListener, UserWordPageInfo, WindCore,
 };
+use crate::{ClipEvent, ClipListener, ShareFileResult, SharePeer, ShareResult};
 
 /// 反向通道的一条事件。`kind`：0=候选帧 1=隐藏候选 2=状态 3=提示，只填对应字段。
 /// `notice_kind`（仅提示）：0=当前输入状态 1=一般 2=成功 3=出错。
@@ -766,6 +768,88 @@ impl Task for SyncCommandTask {
     }
 }
 
+/// 局域网剪贴板与互传的一条事件；各字段含义见 [`crate::ClipEvent`]。
+#[napi(object, js_name = "ClipEvent")]
+pub struct JsClipEvent {
+    pub kind: u32,
+    pub id: String,
+    pub from: String,
+    pub text: String,
+    pub name: String,
+    pub size: f64,
+    pub done: f64,
+    pub expires_at_ms: f64,
+    pub code: u32,
+    pub flag: bool,
+    pub outgoing: bool,
+    pub ask: u32,
+    pub data: Uint8Array,
+}
+
+impl From<ClipEvent> for JsClipEvent {
+    fn from(e: ClipEvent) -> Self {
+        Self {
+            kind: e.kind,
+            id: e.id,
+            from: e.from,
+            text: e.text,
+            name: e.name,
+            size: e.size,
+            done: e.done,
+            expires_at_ms: e.expires_at_ms,
+            code: e.code,
+            flag: e.flag,
+            outgoing: e.outgoing,
+            ask: e.ask,
+            data: Uint8Array::new(e.data),
+        }
+    }
+}
+
+type ClipTsfn = ThreadsafeFunction<JsClipEvent, Unknown<'static>, JsClipEvent, Status, false>;
+
+struct TsfnClipListener(ClipTsfn);
+
+impl ClipListener for TsfnClipListener {
+    fn on_event(&self, ev: ClipEvent) {
+        let status = self
+            .0
+            .call(ev.into(), ThreadsafeFunctionCallMode::NonBlocking);
+        if status != Status::Ok {
+            tracing::warn!(?status, "剪贴板事件投递失败");
+        }
+    }
+}
+
+/// 在工作线程上跑一段会阻塞的调用，JS 侧拿到 Promise。
+pub struct Job<T: Send + 'static>(Option<Box<dyn FnOnce() -> Result<T> + Send>>);
+
+impl<T: Send + 'static> Job<T> {
+    fn task(f: impl FnOnce() -> Result<T> + Send + 'static) -> AsyncTask<Self>
+    where
+        T: ToNapiValue + TypeName,
+    {
+        AsyncTask::new(Self(Some(Box::new(f))))
+    }
+}
+
+impl<T: Send + 'static + ToNapiValue + TypeName> Task for Job<T> {
+    type Output = T;
+    type JsValue = T;
+
+    fn compute(&mut self) -> Result<T> {
+        let f = self
+            .0
+            .take()
+            .ok_or_else(|| rejected("任务重复执行".into()))?;
+        f()
+    }
+
+    fn resolve(&mut self, _env: Env, output: T) -> Result<T> {
+        Ok(output)
+    }
+}
+
 /// 数据同步句柄（JS 侧 `WindSync`），与 `WindCore` 同生命周期。
 #[napi(js_name = "WindSync")]
 pub struct JsWindSync {
@@ -782,6 +866,7 @@ impl JsWindSync {
         device_name: String,
         device_model: String,
         desktop: bool,
+        receive_dir: String,
     ) -> Self {
         Self {
             inner: SyncHandle::new(
@@ -791,6 +876,7 @@ impl JsWindSync {
                 &device_name,
                 &device_model,
                 desktop,
+                &receive_dir,
             ),
         }
     }
@@ -828,6 +914,120 @@ impl JsWindSync {
     #[napi]
     pub fn sync_if_due(&self, min_interval_secs: f64) -> bool {
         self.inner.sync_if_due(min_interval_secs)
+    }
+
+    // ── 局域网剪贴板与互传 ──
+
+    #[napi(ts_args_type = "listener: (event: ClipEvent) => void")]
+    pub fn set_clip_listener(&self, listener: ClipTsfn) {
+        self.inner
+            .set_clip_listener(Arc::new(TsfnClipListener(listener)));
+    }
+
+    #[napi]
+    pub fn clip_reply(&self, ask: u32, ok: bool) {
+        self.inner.clip_reply(ask, ok);
+    }
+
+    #[napi]
+    pub fn clip_start(&self) {
+        self.inner.clip_start();
+    }
+
+    #[napi]
+    pub fn clip_stop(&self) {
+        self.inner.clip_stop();
+    }
+
+    #[napi]
+    pub fn clip_share_session_start(&self) {
+        self.inner.clip_share_session_start();
+    }
+
+    #[napi]
+    pub fn clip_share_session_end(&self) {
+        self.inner.clip_share_session_end();
+    }
+
+    #[napi]
+    pub fn clip_share_peers(&self) -> Vec<SharePeer> {
+        self.inner.clip_share_peers()
+    }
+
+    /// 在途份数；答不上来为 -1
+    #[napi(ts_return_type = "Promise<number>")]
+    pub fn clip_share_pending(&self) -> AsyncTask<Job<i32>> {
+        let h = self.inner.clone();
+        Job::task(move || {
+            Ok(h.clip_share_pending()
+                .map_or(-1, |n| i32::try_from(n).unwrap_or(i32::MAX)))
+        })
+    }
+
+    #[napi(ts_return_type = "Promise<ShareResult>")]
+    pub fn clip_send_text(&self, key: String, text: String) -> AsyncTask<Job<ShareResult>> {
+        let h = self.inner.clone();
+        Job::task(move || Ok(h.clip_send_text(&key, text)))
+    }
+
+    /// 图片从 `path` 读（在工作线程里读，不占 JS 线程）
+    #[napi(ts_return_type = "Promise<ShareResult>")]
+    pub fn clip_send_image(&self, key: String, path: String) -> AsyncTask<Job<ShareResult>> {
+        let h = self.inner.clone();
+        Job::task(move || {
+            let bytes = std::fs::read(&path).map_err(|e| rejected(format!("读不了图片：{e}")))?;
+            Ok(h.clip_send_image(&key, bytes))
+        })
+    }
+
+    #[napi(ts_return_type = "Promise<ShareFileResult>")]
+    pub fn clip_send_file(
+        &self,
+        key: String,
+        path: String,
+        name: String,
+    ) -> AsyncTask<Job<ShareFileResult>> {
+        let h = self.inner.clone();
+        Job::task(move || Ok(h.clip_send_file(&key, &path, &name)))
+    }
+
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn transfer_accept(&self, id: String) -> AsyncTask<Job<()>> {
+        let h = self.inner.clone();
+        Job::task(move || h.transfer_accept(&id).map_err(rejected))
+    }
+
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn transfer_reject(&self, id: String) -> AsyncTask<Job<()>> {
+        let h = self.inner.clone();
+        Job::task(move || h.transfer_reject(&id).map_err(rejected))
+    }
+
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn transfer_cancel(&self, id: String) -> AsyncTask<Job<()>> {
+        let h = self.inner.clone();
+        Job::task(move || h.transfer_cancel(&id).map_err(rejected))
+    }
+
+    #[napi]
+    pub fn on_local_copy(&self, text: String, excluded: bool) {
+        self.inner.on_local_copy(&text, excluded);
+    }
+
+    #[napi]
+    pub fn on_local_image_copy(&self, png: Uint8Array) {
+        self.inner.on_local_image_copy(png.to_vec());
+    }
+
+    #[napi(ts_return_type = "Promise<void>")]
+    pub fn fetch_image(&self, id: String) -> AsyncTask<Job<()>> {
+        let h = self.inner.clone();
+        Job::task(move || h.fetch_image(&id).map_err(rejected))
+    }
+
+    #[napi]
+    pub fn written_by_us(&self, text: String) {
+        self.inner.written_by_us(&text);
     }
 
     #[napi]
