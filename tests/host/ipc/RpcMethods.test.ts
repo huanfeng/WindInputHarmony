@@ -67,10 +67,23 @@ function setup(ready = true) {
     status: () => new ImeStatus(7, true, false, 10, 0, 0, false),
     diagnostics: () => '诊断',
     syncCall: () => Promise.reject(new RpcError('unavailable', '未启用')),
+    linkCall: (op, _args, file) => Promise.resolve([op, file]),
   };
   const fs = new MemFs();
   return { log, host, fs, d: new RpcDispatcher(host, fs) };
 }
+
+describe('link.*', () => {
+  it('发送只收暂存目录里的文件，路径改写成绝对路径', async () => {
+    const { d } = setup();
+    expect(JSON.parse(await d.handle('link.status', '{}'))).toEqual(['status', '']);
+    const send = (root: string, path: string) => d.handle('link.sendFile', JSON.stringify({ root, path }));
+    expect(JSON.parse(await send('tmp', 'link-out/a'))).toEqual(['sendFile', '/f/rpc-tmp/link-out/a']);
+    for (const [r, p] of [['user', 'link-out/a'], ['tmp', 'b'], ['tmp', 'link-out/../b'], ['group', 'link-out/a']]) {
+      await expect(send(r, p)).rejects.toBeInstanceOf(RpcError);
+    }
+  });
+});
 
 describe('callCore 白名单', () => {
   it('按位置参数转给核心，void 回 null', () => {

@@ -1,4 +1,4 @@
-// 移植自安卓 app/src/test/java/com/windinput/ime/settings/SyncModelTest.kt（107 例全部移植）。
+// 移植自安卓 app/src/test/java/com/windinput/ime/settings/SyncModelTest.kt（121 例全部移植）。
 // Kotlin 的 `SyncModel.xxx` 在这里是模块级导出，用 `import * as SyncModel` 保持原写法；
 // data class 的命名参数 / copy 对应 init 对象。
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as SyncModel from '../../../../entry/src/main/ets/settings/sync/SyncModel';
 import {
-  BackendKind, CommandStep, ErrorKind, GroupJoin, GroupNewGroup, GroupRename, IdentityJoin, IdentityNewDevice,
+  BackendKind, CommandStep, EditField, ErrorKind, GroupJoin, GroupNewGroup, GroupRename, IdentityJoin, IdentityNewDevice,
   IdentityNewGroup, IdentityRestore, LinkInspectBad, LinkInspectNeedPassphrase, LinkInspectOk, LoginEventExpired,
   LoginEventFailed, LoginEventNone, LoginEventOk, LoginPhase, PlanInvalid, PlanRun, ProviderUsage, ReadStatusStep,
   ResourceUsage, SetSettingsStep, SyncContent, SyncDevice, SyncFlow, SyncForm, SyncLogin, SyncOfficial,
@@ -20,6 +20,12 @@ const webdav = new SyncForm({ wdUrl: 'https://dav.example.com/w', wdUser: 'u', r
 
 function runSteps(p: SyncPlan): SyncStep[] {
   return (p as PlanRun).steps;
+}
+
+function only(p: SyncPlan): SyncStep {
+  const s = runSteps(p);
+  expect(s.length).toBe(1);
+  return s[0];
 }
 
 function cmd(s: SyncStep): CommandStep {
@@ -309,8 +315,18 @@ describe('SyncModelTest', () => {
 
   // ── 子页路由 ──
 
-  it('flowRoutesAreOneLevel', () => {
-    expect(SyncFlow.openFrom(null, SyncFlow.LINK_IMPORT)).toEqual(pair(SyncFlow.LINK_IMPORT.title, null));
+  it('flowRoutes', () => {
+    expect(SyncFlow.openFrom(SyncFlow.LINK_IMPORT)).toEqual(pair(SyncFlow.LINK_IMPORT.title, null));
+    // 二级子页挂在上级下面，返回回到上级；当前页取最深一层
+    expect(SyncFlow.openFrom(SyncFlow.PAIR_HOST)).toEqual(pair(SyncFlow.PAIR.title, SyncFlow.PAIR_HOST.title));
+    expect(SyncFlow.current(SyncFlow.PAIR.title, SyncFlow.PAIR_HOST.title)).toBe(SyncFlow.PAIR_HOST);
+    expect(SyncFlow.current(SyncFlow.PAIR.title, null)).toBe(SyncFlow.PAIR);
+    expect(SyncFlow.up(SyncFlow.PAIR.title, SyncFlow.PAIR_HOST.title)).toEqual(pair(SyncFlow.PAIR.title, null));
+    expect(SyncFlow.up(SyncFlow.PAIR.title, null)).toEqual(pair(null, null));
+    // 上级只有一层：二级子页的上级本身是一级子页
+    for (const f of SyncFlow.entries) {
+      expect(f.parent?.parent ?? null, f.title).toBeNull();
+    }
     expect(SyncFlow.current(null, SyncFlow.LINK_EXPORT.title)).toBe(SyncFlow.LINK_EXPORT);
     expect(SyncFlow.current(null, null)).toBeNull();
     expect(SyncFlow.current('别的页', null)).toBeNull();
@@ -399,6 +415,13 @@ describe('SyncModelTest', () => {
     dev('ipad', { name: 'iPad', platform: 'ios', lastSeen: 400, group: 'ipad' }),
     dev('bad', { readable: false, lastSeen: 500 }),
   ];
+
+  it('currentGroupAndJoinable', () => {
+    expect(SyncModel.currentGroupLine('phones', '手机', devs)).toBe('手机 · 2 台');
+    expect(SyncModel.currentGroupLine('phones', '', [])).toBe('phones');
+    expect(SyncModel.joinableSummary(0)).toBe('没有可加入的其他组');
+    expect(SyncModel.joinableSummary(2)).toBe('2 个组可加入');
+  });
 
   it('identityOptionsOnlyListAndroidDevicesAndGroups', () => {
     const r = SyncModel.identityOptions('newphone', devs);
@@ -518,17 +541,67 @@ describe('SyncModelTest', () => {
     expect(args(rename).name).toBe('家里');
   });
 
-  it('renameStepsValidateAndOnlySendChanges', () => {
+  it('deviceIdAndNameStepsOnlySendChanges', () => {
     const saved = webdav.copy({ deviceName: 'Pixel' });
-    expect(SyncModel.renameSteps('pixel', 'Pixel', saved, 'Pixel')).toEqual(new PlanInvalid('设备号只能用小写字母、数字和短横线'));
-    expect(SyncModel.renameSteps('pixel', '-p', saved, 'Pixel')).toEqual(new PlanInvalid('设备号不能以短横线开头或结尾'));
-    expect(SyncModel.renameSteps('pixel', 'pixel', saved, ' Pixel ')).toEqual(new PlanRun([]));
-    const steps = runSteps(SyncModel.renameSteps('pixel', 'pixel-2', saved, '新名'));
-    expect(cmd(steps[0]).op).toBe('rename_device');
-    expect(args(steps[0]).id).toBe('pixel-2');
-    expect(obj((steps[1] as SetSettingsStep).json).device_name).toBe('新名');
-    expect(SyncModel.renameFailure(1, 'x')).toBe('设备号已改，显示名称未保存（x）');
-    expect(SyncModel.renameFailure(0, 'x')).toBe('x');
+    expect(SyncModel.deviceIdSteps('pixel', 'Pixel')).toEqual(new PlanInvalid('设备号只能用小写字母、数字和短横线'));
+    expect(SyncModel.deviceIdSteps('pixel', '-p')).toEqual(new PlanInvalid('设备号不能以短横线开头或结尾'));
+    expect(SyncModel.deviceIdSteps('pixel', ' pixel ')).toEqual(new PlanRun([]));
+    const id = only(SyncModel.deviceIdSteps('pixel', 'pixel-2'));
+    expect(cmd(id).op).toBe('rename_device');
+    expect(args(id).id).toBe('pixel-2');
+    expect(SyncModel.deviceNameSteps(saved, ' Pixel ')).toEqual(new PlanRun([]));
+    const name = only(SyncModel.deviceNameSteps(saved, '新名'));
+    expect(obj((name as SetSettingsStep).json).device_name).toBe('新名');
+    expect(SyncModel.deviceNameSteps(saved, '长'.repeat(SyncModel.DEVICE_NAME_MAX + 1))).toBeInstanceOf(PlanInvalid);
+  });
+
+  // 四种对话框：初值、没变直接关、不合法给原因、合法给对应命令
+  it('fieldDialogPlans', () => {
+    const saved = webdav.copy({ deviceName: 'Pixel' });
+    expect(SyncModel.fieldInitial(EditField.NAME, 'pixel', saved, '家里')).toBe('Pixel');
+    expect(SyncModel.fieldInitial(EditField.DEVICE_ID, 'pixel', saved, '家里')).toBe('pixel');
+    expect(SyncModel.fieldInitial(EditField.GROUP_NEW, 'pixel', saved, '家里')).toBe('');
+    expect(SyncModel.fieldInitial(EditField.GROUP_RENAME, 'pixel', saved, '家里')).toBe('家里');
+
+    // 还没读到本机设备号时不发改号
+    expect(SyncModel.fieldPlan(EditField.DEVICE_ID, 'pixel-2', '', saved, '')).toBeInstanceOf(PlanInvalid);
+    expect(cmd(only(SyncModel.fieldPlan(EditField.DEVICE_ID, 'pixel-2', 'pixel', saved, ''))).op).toBe('rename_device');
+    expect(SyncModel.fieldPlan(EditField.NAME, 'Pixel', 'pixel', saved, '')).toEqual(new PlanRun([]));
+
+    // 新建组：组名可空
+    const leave = only(SyncModel.fieldPlan(EditField.GROUP_NEW, ' ', 'pixel', saved, '家里'));
+    expect(cmd(leave).op).toBe('leave_group');
+    expect(cmd(leave).args).toBe('{}');
+    expect(args(only(SyncModel.fieldPlan(EditField.GROUP_NEW, '办公室', 'pixel', saved, ''))).name).toBe('办公室');
+
+    // 重命名：不能为空，与现名相同不发
+    expect(SyncModel.fieldPlan(EditField.GROUP_RENAME, '  ', 'pixel', saved, '家里')).toEqual(new PlanInvalid('组名不能为空'));
+    expect(SyncModel.fieldPlan(EditField.GROUP_RENAME, ' 家里 ', 'pixel', saved, '家里')).toEqual(new PlanRun([]));
+    expect(cmd(only(SyncModel.fieldPlan(EditField.GROUP_RENAME, '公司', 'pixel', saved, '家里'))).op).toBe('set_group_name');
+  });
+
+  // 对话框里的说明一行写得下
+  it('fieldHintsAreShort', () => {
+    for (const f of EditField.entries) {
+      expect(f.hint.length, f.title).toBeLessThanOrEqual(28);
+    }
+  });
+
+  it('resetReadyNeedsWordKeyAndIdle', () => {
+    expect(SyncModel.resetReady('', '', false)).toBe(false);
+    expect(SyncModel.resetReady(' 重置远端 ', '', false)).toBe(true);
+    // 忙时不可点
+    expect(SyncModel.resetReady('重置远端', '', true)).toBe(false);
+    // 指定的密钥不合法
+    expect(SyncModel.resetReady('重置远端', 'abc', false)).toBe(false);
+    expect(SyncModel.resetReady('重置远端', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST', false)).toBe(true);
+  });
+
+  it('usageValuePlacement', () => {
+    expect(SyncModel.usageValueInline('12.5 MB')).toBe(true);
+    expect(SyncModel.usageValueInline(SyncModel.UNREFERENCED_UNKNOWN)).toBe(true);
+    expect(SyncModel.usageValueInline('学习数据 1.0 KB · 打字统计 2.0 KB')).toBe(false);
+    expect(SyncModel.purgeConfirmText(2)).toBe('将清除 2 台设备留在存储里的数据，无法恢复。');
   });
 
   it('groupNameChecks', () => {
@@ -696,6 +769,43 @@ describe('SyncModelTest', () => {
     expect(SyncModel.deviceUsageLabel('x', [])).toBe('x');
   });
 
+  it('devicesSummaryCountsGroupsAndPurge', () => {
+    const d = new SyncDevice('a', { group: 'g1' });
+    expect(SyncModel.devicesSummary([], '', 0)).toBe('读取中…');
+    expect(SyncModel.devicesSummary([], '超时', 0)).toBe('读取失败');
+    expect(SyncModel.devicesSummary([d], '超时', 0)).toBe('共 1 台');
+    const two = [d, new SyncDevice('b', { group: 'g1' }), new SyncDevice('c', { group: 'g2' })];
+    expect(SyncModel.devicesSummary(two, '', 0)).toBe('共 3 台 · 2 组');
+    expect(SyncModel.devicesSummary(two, '', 1)).toBe('共 3 台 · 2 组 · 有数据待清理');
+    for (const t of [SyncModel.devicesSummary(two, '', 12), SyncModel.RECONFIGURE_DESC, SyncModel.ACCOUNT_CENTER_DESC,
+      SyncModel.RELOGIN_DESC]) {
+      expect(t.length, t).toBeLessThanOrEqual(20);
+    }
+  });
+
+  it('accountCenterOnlyForOfficialHttps', () => {
+    const official = new SyncForm({ kind: BackendKind.OFFICIAL });
+    const st = new SyncStatus({ official: new SyncOfficial({ manageUrl: 'https://x.example/m' }) });
+    expect(SyncModel.accountCenterUrl(official, st)).toBe('https://x.example/m');
+    // 非官方不出；只开 https；还没取到账号状态不出
+    expect(SyncModel.accountCenterUrl(webdav, st)).toBeNull();
+    expect(SyncModel.accountCenterUrl(official,
+      new SyncStatus({ official: new SyncOfficial({ manageUrl: 'http://x.example/m' }) }))).toBeNull();
+    expect(SyncModel.accountCenterUrl(official, new SyncStatus())).toBeNull();
+  });
+
+  it('usageDetailOnlyAfterCounted', () => {
+    expect(SyncModel.usageHasDetail(new SyncStatus())).toBe(false);
+    expect(SyncModel.usageHasDetail(SyncModel.parseStatus(usageJson))).toBe(true);
+  });
+
+  it('purgeNestsUnderDevices', () => {
+    expect(SyncFlow.openFrom(SyncFlow.PURGE)).toEqual(pair(SyncFlow.DEVICES.title, SyncFlow.PURGE.title));
+    expect(SyncFlow.up(SyncFlow.DEVICES.title, SyncFlow.PURGE.title)).toEqual(pair(SyncFlow.DEVICES.title, null));
+    expect(SyncFlow.openFrom(SyncFlow.GROUP_JOIN)).toEqual(pair(SyncFlow.GROUP.title, SyncFlow.GROUP_JOIN.title));
+    expect(SyncFlow.current(SyncFlow.GROUP.title, SyncFlow.GROUP_JOIN.title)).toBe(SyncFlow.GROUP_JOIN);
+  });
+
   it('purgeSummaryHidesWhenEmpty', () => {
     expect(SyncModel.purgeSummary([])).toBe('');
     expect(SyncModel.purgeSummary(['a', 'b'])).toBe('已移除设备的数据：2 台');
@@ -793,10 +903,10 @@ describe('SyncModelTest', () => {
     expect(args(plain[0]).link).toBe(' windinput-sync#XYZ\n');
     expect(args(plain[0])).not.toHaveProperty('passphrase');
 
-    const imp = SyncModel.importLinkSteps('windinput-sync#e1.XYZ', ' p w ');
-    expect(cmd(imp[0]).op).toBe('import_link');
-    expect(args(imp[0]).passphrase).toBe(' p w ');
-    expect(imp[imp.length - 1]).toEqual(new ReadStatusStep());
+    // 口令原样透传；解析一律带 reveal，用来预填向导
+    const withPass = runSteps(SyncModel.inspectLinkSteps('windinput-sync#e1.XYZ', ' p w '));
+    expect(args(withPass[0]).passphrase).toBe(' p w ');
+    expect(args(withPass[0]).reveal).toBe(true);
   });
 
   it('inspectReplyDecidesPassphraseOrConfirm', () => {
@@ -1227,5 +1337,74 @@ describe('手机平台归类（鸿蒙与安卓同属移动端）', () => {
   it('harmonyos 显示为 HarmonyOS', () => {
     expect(SyncModel.platformText('harmonyos')).toBe('HarmonyOS');
     expect(SyncModel.platformText('harmonyos_pc')).toBe('HarmonyOS 电脑');
+  });
+
+  // ── 向导页顶与按钮 ──
+
+  it('wizHeadNumbersAndTitles', () => {
+    const first = SyncModel.wizHead(WizStep.STORAGE, false, false, false, false);
+    expect(first.heading).toBe('第 1/5 步 · 连接存储');
+    expect(first.info).toBe(SyncModel.WIZ_INFO_FIRST);
+    expect(SyncModel.wizHead(WizStep.STORAGE, false, false, false, true).info).toBe(SyncModel.WIZ_INFO_RECONFIGURE);
+    expect(SyncModel.wizHead(WizStep.LOGIN, false, false, false, false).heading).toBe('第 2/5 步 · 登录清风账号');
+    // 内容步与密钥步的顺序随远端有无库变化
+    expect(SyncModel.wizHead(WizStep.CONTENT, true, false, false, false).heading).toBe('第 3/5 步 · 同步内容');
+    expect(SyncModel.wizHead(WizStep.KEY, false, false, true, false).heading).toBe('第 3/5 步 · 加入同步库');
+    expect(SyncModel.wizHead(WizStep.KEY, true, false, false, false).heading).toBe('第 4/5 步 · 生成同步密钥');
+    expect(SyncModel.wizHead(WizStep.KEY, true, true, false, false).heading).toBe('第 4/5 步 · 创建同步库');
+    const done = SyncModel.wizHead(WizStep.DONE, false, false, false, false);
+    expect(done.heading).toBe('设置完成');
+    expect(done.lead).toBeNull();
+  });
+
+  // 页顶说明一行写得下，长的进 ⓘ
+  it('wizLeadsAreShort', () => {
+    for (const step of SyncModel.WIZ_STEPS) {
+      for (const remoteInit of [false, true]) {
+        const lead = SyncModel.wizHead(step, false, false, remoteInit, false).lead;
+        expect((lead ?? '').length, `${step} ${lead}`).toBeLessThanOrEqual(20);
+      }
+    }
+    for (const t of [SyncModel.ID_MINE_DESC, SyncModel.ID_RESTORE_DESC, SyncModel.ID_JOIN_DESC,
+      SyncModel.ID_NEW_GROUP_DESC, SyncModel.idNewDeviceDesc('pixel')]) {
+      expect(t.length, t).toBeLessThanOrEqual(24);
+    }
+  });
+
+  it('wizPrimaryPerStep', () => {
+    // 登录步自动往下走
+    expect(SyncModel.wizPrimaryText(WizStep.LOGIN, false, false, false, false)).toBeNull();
+    expect(SyncModel.wizPrimaryText(WizStep.STORAGE, false, false, false, false)).toBe('下一步');
+    expect(SyncModel.wizPrimaryText(WizStep.IDENTITY, false, false, false, false)).toBe('确定');
+    expect(SyncModel.wizPrimaryText(WizStep.DONE, false, false, false, false)).toBe('完成');
+    expect(SyncModel.wizPrimaryText(WizStep.KEY, false, false, false, false)).toBe('生成同步密钥');
+    expect(SyncModel.wizPrimaryText(WizStep.KEY, false, false, true, false)).toBe('用这把密钥建库');
+    expect(SyncModel.wizPrimaryText(WizStep.KEY, false, false, false, true)).toBe('创建同步库');
+    expect(SyncModel.wizPrimaryText(WizStep.KEY, false, true, false, false)).toBe('下一步');
+    expect(SyncModel.wizPrimaryText(WizStep.KEY, true, false, false, false)).toBe('下一步');
+  });
+
+  it('wizPrimaryEnabledRules', () => {
+    interface En { busy?: boolean; testOk?: boolean; remoteInit?: boolean; newKey?: boolean; ack?: boolean; id?: boolean }
+    const en = (step: WizStep, o: En = {}): boolean => SyncModel.wizPrimaryEnabled(step, o.busy ?? false,
+      o.testOk ?? false, o.remoteInit ?? false, o.newKey ?? false, o.ack ?? false, o.id ?? false);
+    expect(en(WizStep.STORAGE)).toBe(true);
+    // 忙时都不可点
+    expect(en(WizStep.STORAGE, { busy: true })).toBe(false);
+    expect(en(WizStep.TEST)).toBe(false);
+    expect(en(WizStep.TEST, { testOk: true })).toBe(true);
+    expect(en(WizStep.LOGIN)).toBe(false);
+    // 还没生成：主按钮就是生成；生成后没勾已保存不可点
+    expect(en(WizStep.KEY)).toBe(true);
+    expect(en(WizStep.KEY, { newKey: true })).toBe(false);
+    expect(en(WizStep.KEY, { newKey: true, ack: true })).toBe(true);
+    expect(en(WizStep.KEY, { remoteInit: true })).toBe(true);
+    expect(en(WizStep.IDENTITY)).toBe(false);
+    expect(en(WizStep.IDENTITY, { id: true })).toBe(true);
+    expect(SyncModel.wizShowBack(WizStep.TEST, false)).toBe(true);
+    // 显示新密钥时只能往前
+    expect(SyncModel.wizShowBack(WizStep.KEY, true)).toBe(false);
+    expect(SyncModel.wizShowBack(WizStep.STORAGE, false)).toBe(false);
+    expect(SyncModel.wizShowBack(WizStep.DONE, false)).toBe(false);
   });
 });

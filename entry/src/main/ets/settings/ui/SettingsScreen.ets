@@ -108,6 +108,15 @@ export struct SettingsScreen {
         .align(Alignment.Top)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
+
+        // 页底固定的按钮栏（安卓 LocalPageBar）
+        if (hasSlot(SlotKey.pageBar(this.route.page ?? ''))) {
+          Column() {
+            SlotList({ slotKey: SlotKey.pageBar(this.route.page ?? ''), route: this.route })
+          }
+          .width('100%')
+          .constraintSize({ maxWidth: this.split ? CONTENT_MAX_WIDTH : '100%' })
+        }
       }
       .width('100%')
       .height('100%')

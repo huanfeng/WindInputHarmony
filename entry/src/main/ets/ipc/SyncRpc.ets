@@ -72,8 +72,13 @@ export class SyncRpcHost {
     return this.handle !== null;
   }
 
+  /** 已建好的句柄；还没用到过为 null */
+  current(): SyncHandleLike | null {
+    return this.handle;
+  }
+
   /** 取句柄：没有就建（并发的调用共用一次） */
-  private get(): Promise<SyncHandleLike> {
+  get(): Promise<SyncHandleLike> {
     if (this.stopped) {
       return Promise.reject(new RpcError(ERR_UNAVAILABLE, '输入法正在退出，同步不可用'));
     }

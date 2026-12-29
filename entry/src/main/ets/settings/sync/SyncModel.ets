@@ -1,4 +1,4 @@
-// 「数据同步」页的纯逻辑（可测）：状态快照、存储表单、命令步骤序列、设备与分组、身份选项、文案。
+// 「同步与互联」页的纯逻辑（可测）：状态快照、存储表单、命令步骤序列、设备与分组、身份选项、文案。
 // 移植自安卓 settings/SyncModel.kt；界面（同步页）只管画与调用。照桌面设置端
 // `wind-setting/src/pages/sync/model.rs`、`wizard.rs` 翻译，JSON 形状同桌面
 // `sync.getSettings` / `sync.status` / `sync.command`。
@@ -18,6 +18,7 @@ import {
   asJsonObject, itemString, JsonObject, jsonArray, jsonBool, jsonCopy, jsonInt, jsonIntOrNull, jsonIsNull, jsonObject,
   jsonString, jsonWithout, parseJsonObject,
 } from '../../common/Json';
+import { CheckBad, CheckOk, createKeyArgs, precheck, resetKeyCheck } from './SyncKeyModel';
 import { formatDate, formatDateTime, formatHm, LocalDate, SyncZone, zonedParts } from './SyncTime';
 
 // ───────────────────────────── 通用小件 ─────────────────────────────
@@ -79,9 +80,6 @@ export const CLEAR_BUSY = '正在清除同步配置，请稍后';
 /** 官方同步还没取到账号状态时「已用空间」的值 */
 export const OFFICIAL_USAGE_NONE = '暂无';
 
-/** 向导第 1 步选官方同步时的说明（没有地址与密码要填） */
-export const OFFICIAL_LEAD = '点「下一步」会在浏览器打开清风账号的授权页，登录后回到这里继续。';
-
 /** 登录失效（wind_sync_ipc::RELOGIN，整串比对） */
 export const RELOGIN = '登录已失效，请重新登录';
 
@@ -91,9 +89,15 @@ export const LINK_NEED_LOGIN = '请先登录配置文本里的清风账号';
 /** 登录到的账号与配置文本、已保存的账号不是同一个（wind_sync_ipc::LINK_ERR_OTHER_ACCOUNT） */
 export const LINK_ERR_OTHER_ACCOUNT = '配置文本属于另一个账号';
 
-/** 存储卡：登录失效时的一行 */
-export const ROW_RELOGIN = '需要登录';
+/** 存储卡：登录失效时的一行（整行进登录） */
+export const ROW_RELOGIN = '重新登录';
 export const RELOGIN_DESC = '登录已失效或尚未登录，登录后继续同步';
+
+/** 存储卡里进向导、开账号中心的两行 */
+export const ROW_RECONFIGURE = '重新配置';
+export const RECONFIGURE_DESC = '更换同步存储或账号';
+export const ROW_ACCOUNT_CENTER = '账号中心';
+export const ACCOUNT_CENTER_DESC = '管理清风账号与套餐';
 
 /** 云端只读时「重置远端」不可用的说明 */
 export const RESET_READ_ONLY = '云端数据只读，暂不能重置远端';
@@ -121,12 +125,15 @@ export const UNREFERENCED_UNKNOWN = '暂时无法统计';
 
 /** 明细页底部的说明 */
 export const USAGE_NOTE = '按加密后的大小统计。旧版本保留 7 天后自动清理。';
+export const USAGE_INTRO = '按加密后的大小统计';
 
 export const PURGE_WARN = '清除后其他设备的次数会减去它们的部分，无法恢复';
+export const PURGE_INTRO = '这些设备已移除，数据仍留在存储里';
+export const PURGE_LINE = '清除后无法恢复';
 
 export const SCHEMAS_DESC = '输入方案';
 export const THEMES_DESC = '皮肤';
-export const RESOURCE_OFF_HINT = '已关闭的类别不再同步。云端空间要等其他设备也关闭、并过一段时间后才会释放，各类占用见存储区的「明细」。';
+export const RESOURCE_OFF_HINT = '已关闭的类别不再同步；云端空间要等其他设备也关闭后才释放';
 
 /** 本机体量达到它就在说明里标「较大」（50 MiB） */
 export const LARGE_LOCAL_BYTES = 50 * 1048576;
@@ -154,7 +161,8 @@ export const RELOCATED_HINT = '已更换存储位置，需重新填写密码';
 /** 同上时密码框的占位 */
 export const RELOCATED_PLACEHOLDER = '新位置的密码';
 
-export const SKIP_CERT_LABEL = '跳过证书验证（自签名证书的自建服务）';
+export const SKIP_CERT_LABEL = '跳过证书验证';
+export const SKIP_CERT_ON = '已跳过：无法确认连到的是你的服务器';
 
 /** 勾选「跳过证书验证」后的提示 */
 export const SKIP_CERT_WARN = '跳过后无法确认连到的是不是你的服务器，存储密码可能被冒充者截获；同步内容仍在本机加密。只在自建服务用自签名证书时打开。';
@@ -169,17 +177,24 @@ export const REMOTE_EMPTY = '远端还没有同步库';
 /** 核心对密钥不对的报错 */
 export const WRONG_KEY = '同步密钥不对';
 
-export const KEY_SAVED_HINT = '请保存好同步密钥，其他设备加入时要用；丢失后无法解开已同步的数据';
 export const KEY_ACK = '我已保存同步密钥';
 export const KEY_PLACEHOLDER = '粘贴同步密钥';
-export const RESET_DESC = '清空远端全部同步数据并生成新的同步密钥，其他设备需要用新密钥重新加入';
+export const RESET_DESC = '清空远端数据并换新同步密钥';
 export const RESET_WARN = '这会删除远端存储里全部同步数据（含其他设备上传的内容），以本机当前数据重新上传，并生成新的同步密钥。其他设备需要用新密钥重新加入。此操作不可撤销。';
 export const MASS_DELETE_WARN = '这些文件在本机看似被删除。确认后，这些删除会同步到所有设备，其他设备上对应的文件也会被删掉。请确认不是误操作。';
 export const REMOVE_DEVICE_WARN = '移除后该设备的同步记录会从存储中删除。若该设备仍在使用，下次同步时会重新出现；要彻底阻止，请重置远端（会生成新的同步密钥）。';
-export const INTRO = '用官方同步、WebDAV 或 S3 在多台设备间同步，数据先在本机加密';
+export const INTRO = '在多台设备间同步配置与词库';
+export const LINK_IMPORT_DESC = '粘贴其他设备的配置文本';
+export const MASS_DELETE_DESC = '确认后这些删除会同步到所有设备';
+export const CONFLICT_TITLE = '冲突';
+export const CONFLICT_INFO = '两台设备改了同一个文件，另一份已另存为文件名含 .conflict- 的副本。请比对后手动保留需要的一份并删除另一份。';
 
 /** 「重置远端」要照打的文字 */
 export const RESET_CONFIRM_WORD = '重置远端';
+
+export const RESET_INTRO = '清空远端数据，以本机数据重建并换新密钥';
+export const RESET_CONFIRM_TEXT = '远端的全部同步数据将被删除，不可撤销。';
+export const RESET_DONE = '远端已重置，请保存新的同步密钥';
 
 /** 清除超时：核心仍在清除，结果未知（wind_sync_ipc::CLEAR_UNKNOWN，整串比对） */
 export const CLEAR_UNKNOWN = '清除仍在进行，结果未知，请稍后刷新同步状态';
@@ -226,9 +241,61 @@ export const LINK_IMPORT_ADOPT_FAILED = '配置已导入，但读取同步设置
 export const LINK_WARN = '配置文本含同步密钥（WebDAV、S3 另含存储密码），只在自己的设备间使用；不设口令时不要发给他人或发到公开场合。';
 export const LINK_PASS_HINT = '导入口令（至少 8 位，留空则不加密）';
 export const LINK_EXPORT_LEAD = '配置文本含存储设置与同步密钥。在其他设备的同步页点「从配置文本导入」，粘贴即可加入。';
-export const LINK_IMPORT_LEAD = '粘贴在另一台设备上复制的配置文本（同步页的「导出配置文本」），存储设置与同步密钥一次填好。';
+export const LINK_IMPORT_LEAD = '粘贴在另一台设备上复制的配置文本；存储与同步密钥会填好，之后照常一步步确认。';
+export const LINK_IMPORT_INTRO = '粘贴另一台设备复制的配置文本';
+export const LINK_EXPORT_INTRO = '其他设备粘贴后即可加入同步';
+export const LINK_WARN_SHORT = '含同步密钥，只在自己的设备间使用';
+export const LINK_COPY = '复制配置文本';
 export const LINK_TRUST_WARN = '只导入你自己导出的配置文本。导入后本机词库与设置会上传到这个存储。';
 export const LINK_REPLACE_WARN = '将替换当前存储与同步密钥；原存储里的冲突副本与其他设备的统计不会清理。';
+
+// 向导页顶 ⓘ 里的长说明与各步的短句
+export const WIZ_INFO_FIRST = '按 5 步完成配置：连接存储、测试连接、选择同步内容、设置同步密钥、确认本机身份。';
+export const WIZ_INFO_RECONFIGURE =
+  '重新走一遍配置，用来修改存储地址、账号密码或换到另一个存储。表单已填入当前存储，密码留空则沿用；点「下一步」即保存存储设置。';
+export const WIZ_INFO_TEST = '检查能否连上、存储里有没有同步数据。连不上时点「上一步」检查地址与密码，或稍后重试。';
+export const WIZ_INFO_CREATE =
+  '同步数据在本机用同步密钥加密后才上传，存储服务看不到内容。生成后本机就是第一台设备，其他设备加入时粘贴这串密钥。';
+export const WIZ_INFO_JOIN = '存储里已有同步库。在其他设备的「同步与互联」→「同步密钥」里复制密钥。';
+export const WIZ_INFO_IDENTITY = '存储里已有设备。确认之前本机不会同步。';
+export const WIZ_TEST_FAILED = '连不上：点「上一步」检查地址与密码';
+export const WIZ_LINK_KEY_NOTE = '已按配置文本填好，可修改；清空则随机生成';
+export const OFFICIAL_SHORT = '下一步会在浏览器登录清风账号';
+export const OWN_KEY_DESC = '不随机生成，粘贴一把已有的';
+export const KEY_NEW_TITLE = '新的同步密钥';
+
+// 身份选项的副标题（向导第 4 步与确认身份共用）
+export const ID_MINE_DESC = '沿用原设备号与组，以组内设置为准';
+export const ID_RESTORE_DESC = '沿用它的设备号与组，以组内设置为准';
+export const ID_JOIN_DESC = '以组内设置为准';
+export const ID_NEW_GROUP_DESC = '单独成组，保留本机设置';
+export const ID_INTRO = '确认之前本机不会同步';
+export const ID_INFO = '本机已加入同步，但还没确认身份。选择本机以什么身份加入：沿用原来的设备、加入已有组，或单独成组。';
+
+// 耗时步骤的提示（配合转圈）
+export const BUSY_INSPECT = '正在解析配置文本…';
+export const BUSY_CONNECT = '正在连接存储…';
+export const BUSY_JOIN = '正在加入同步库…';
+export const BUSY_CREATE = '正在创建同步库…';
+export const BUSY_RESET = '正在清空远端，可能较慢…';
+export const BUSY_CONTENT = '正在保存同步内容…';
+export const BUSY_IDENTITY = '正在确认本机身份…';
+
+/** 全部提示，供单测核对长度与非空 */
+export const BUSY_NOTES: string[] =
+  [BUSY_INSPECT, BUSY_CONNECT, BUSY_JOIN, BUSY_CREATE, BUSY_RESET, BUSY_CONTENT, BUSY_IDENTITY];
+
+/**
+ * 单张图片上限（MB）：出厂值同核心 `wind_sync_ipc`；手机上封顶 50（桌面可到 200）——整张图在 Rust 与绑定层
+ * 各有一份，再大容易 OOM。核心在手机上同样按 50 夹（`CLIP_IMAGE_MOBILE_MAX_MB`）
+ */
+export const CLIP_IMAGE_DEFAULT_MB = 50;
+export const CLIP_IMAGE_MAX_MB = 50;
+
+/** 互传任意文件：自动接收上限与单文件上限（MB），默认值与范围同核心 `auto_accept_mb` / `file_max_mb` */
+export const TRANSFER_AUTO_ACCEPT_DEFAULT_MB = 20;
+export const TRANSFER_FILE_MAX_DEFAULT_MB = 2048;
+export const TRANSFER_MB_MAX = 2048;
 
 const KEY_MASK = '••••••••••••••••••••';
 
@@ -290,14 +357,6 @@ function codePointCount(s: string): number {
   return n;
 }
 
-function repeatStr(s: string, n: number): string {
-  let out = '';
-  for (let i = 0; i < n; i++) {
-    out += s;
-  }
-  return out;
-}
-
 // ───────────────────────────── 状态 ─────────────────────────────
 
 /** 阶段的中文说明；不认识的原样带出 */
@@ -317,6 +376,12 @@ export function phaseText(phase: string): string {
       return '空闲，已是最新';
     case 'syncing':
       return '同步中…';
+    case 'resetting':
+      return '正在清空远端…';
+    case 'creating':
+      return '正在创建同步库…';
+    case 'checking':
+      return '正在连接并核对…';
     case 'error':
       return '出错';
     case 'halted':
@@ -534,6 +599,39 @@ export class SyncLogin {
   }
 }
 
+/** 本机所处的互通圈状态（核心 `key_state`） */
+export enum KeyState {
+  /** 还没有同步密钥 */
+  NONE,
+  /** A：本机生成、从没给过别的设备 */
+  FREE,
+  /** B：密钥已与别的设备共用，文件同步没开 */
+  CIRCLE,
+  /** C：文件同步开着，密钥属于同步库，不能被配对换掉 */
+  LOCKED,
+}
+
+export const KEY_STATES: KeyState[] = [KeyState.NONE, KeyState.FREE, KeyState.CIRCLE, KeyState.LOCKED];
+
+/**
+ * raw 为空而 hasKey 为真：原生库是加入 key_state 之前的旧版，按「在圈里」处理——
+ * 加入前宁可多确认一次，也不悄悄换掉可能已共用的密钥
+ */
+export function keyStateOf(raw: string, hasKey: boolean): KeyState {
+  switch (raw) {
+    case 'free':
+      return KeyState.FREE;
+    case 'circle':
+      return KeyState.CIRCLE;
+    case 'locked':
+      return KeyState.LOCKED;
+    case '':
+      return hasKey ? KeyState.CIRCLE : KeyState.NONE;
+    default:
+      return KeyState.NONE;
+  }
+}
+
 export interface StatusInit {
   installed?: boolean;
   enabled?: boolean;
@@ -545,6 +643,9 @@ export interface StatusInit {
   conflicts?: number;
   hasSecret?: boolean;
   joined?: boolean;
+  hasKey?: boolean;
+  keyState?: KeyState;
+  circle?: string;
   device?: string;
   deviceName?: string;
   group?: string;
@@ -572,6 +673,12 @@ export class SyncStatus {
   hasSecret: boolean = false;
   /** 本机已加入同步库（持有同步密钥） */
   joined: boolean = false;
+  /** 本机持有同步密钥（含只开剪贴板时本地生成、配对得来的）；joined 还要求在存储上核对过 */
+  hasKey: boolean = false;
+  /** 互通圈状态：决定「加入设备」可不可用、要不要先确认 */
+  keyState: KeyState = KeyState.NONE;
+  /** 互通圈号（6 位 hex，由密钥单向派生）；没有密钥为空 */
+  circle: string = '';
   device: string = '';
   /** 本机在名册里的显示名（设置里的名称，没填时为核心取的默认名）；从没跑过同步时为空 */
   deviceName: string = '';
@@ -604,6 +711,9 @@ export class SyncStatus {
     this.conflicts = pickOr<number>(init.conflicts, base !== null ? base.conflicts : 0);
     this.hasSecret = pickOr<boolean>(init.hasSecret, base !== null ? base.hasSecret : false);
     this.joined = pickOr<boolean>(init.joined, base !== null ? base.joined : false);
+    this.hasKey = pickOr<boolean>(init.hasKey, base !== null ? base.hasKey : false);
+    this.keyState = pickOr<KeyState>(init.keyState, base !== null ? base.keyState : KeyState.NONE);
+    this.circle = pickOr<string>(init.circle, base !== null ? base.circle : '');
     this.device = pickOr<string>(init.device, base !== null ? base.device : '');
     this.deviceName = pickOr<string>(init.deviceName, base !== null ? base.deviceName : '');
     this.group = pickOr<string>(init.group, base !== null ? base.group : '');
@@ -730,6 +840,9 @@ export function parseStatus(json: string): SyncStatus {
     conflicts: jsonInt(o, 'conflicts'),
     hasSecret: jsonBool(o, 'has_secret'),
     joined: jsonBool(o, 'joined'),
+    hasKey: jsonBool(o, 'has_key'),
+    keyState: keyStateOf(jsonString(o, 'key_state'), jsonBool(o, 'has_key')),
+    circle: jsonString(o, 'circle'),
     device: jsonString(o, 'device'),
     deviceName: jsonString(o, 'device_name'),
     group: jsonString(o, 'group'),
@@ -797,6 +910,17 @@ export function officialWritable(o: SyncOfficial): boolean {
 /** 官方同步需要（重新）登录：从没登录过（没有令牌），或同步进程报令牌失效 */
 export function needsLogin(saved: SyncForm, s: SyncStatus): boolean {
   return saved.kind === BackendKind.OFFICIAL && (!s.hasSecret || s.lastError === RELOGIN);
+}
+
+/** 账号中心的网址：只有官方同步、且是 https 才给（行才出现），否则 null */
+export function accountCenterUrl(saved: SyncForm, s: SyncStatus): string | null {
+  const o = s.official;
+  return o !== null && saved.kind === BackendKind.OFFICIAL && isHttpsUrl(o.manageUrl) ? o.manageUrl : null;
+}
+
+/** 「已用空间」整行可点进明细：统计过才有明细 */
+export function usageHasDetail(s: SyncStatus): boolean {
+  return s.usage !== null;
 }
 
 /** 已存官方账号时导入另一个官方账号的配置文本：同步只认已保存的账号，登录前就拦下 */
@@ -1149,6 +1273,11 @@ export function deviceUsageLabel(id: string, roster: SyncDevice[]): string {
   return d.readable && !isBlank(d.name) ? d.name : id;
 }
 
+/** 明细的值够短就放在行右侧，长的（各设备的两项）放副标题，免得把标题挤成多行 */
+export function usageValueInline(value: string): boolean {
+  return value.length <= 12;
+}
+
 /** 明细页的各行 (名称, 值) */
 export function usageRows(u: SyncUsage, roster: SyncDevice[]): SyncPair<string, string>[] {
   const rows: SyncPair<string, string>[] = [
@@ -1183,9 +1312,29 @@ export function usageRows(u: SyncUsage, roster: SyncDevice[]): SyncPair<string, 
 
 // ───────────────────────────── 已移除设备的数据 ─────────────────────────────
 
-/** 设备卡末行的值；没有已移除设备的数据返回空串（行隐藏） */
+/** 设备列表页末行的值；没有已移除设备的数据返回空串（行隐藏） */
 export function purgeSummary(devs: string[]): string {
   return devs.length === 0 ? '' : '已移除设备的数据：' + devs.length + ' 台';
+}
+
+/**
+ * 「设备」卡里进设备列表那一行的摘要：共几台（多于一组时带组数），有已移除设备的数据待清理时补一句；
+ * 名册没到时说读取中或读取失败
+ */
+export function devicesSummary(devs: SyncDevice[], err: string, removedWithData: number): string {
+  if (devs.length === 0) {
+    return err.length > 0 ? '读取失败' : '读取中…';
+  }
+  const seen = new Set<string>();
+  for (let i = 0; i < devs.length; i++) {
+    seen.add(devs[i].group);
+  }
+  const head = seen.size > 1 ? '共 ' + devs.length + ' 台 · ' + seen.size + ' 组' : '共 ' + devs.length + ' 台';
+  return removedWithData > 0 ? head + ' · 有数据待清理' : head;
+}
+
+export function purgeConfirmText(n: number): string {
+  return '将清除 ' + n + ' 台设备留在存储里的数据，无法恢复。';
 }
 
 /** 逐个清除：每台设备一条 `purge_device` */
@@ -1292,6 +1441,134 @@ export function cloudContentLine(u: SyncUsage | null, busy: boolean): string {
   return '云端已占用 ' + usageSize(u.total) + '。';
 }
 
+/** 收到剪贴板时的提示：完整（说明怎么取）/ 简短（只说来源）/ 不提示；线上为 `full` / `brief` / `off` */
+export class ClipNotify {
+  readonly wire: string;
+  readonly label: string;
+
+  private constructor(wire: string, label: string) {
+    this.wire = wire;
+    this.label = label;
+  }
+
+  static readonly FULL: ClipNotify = new ClipNotify('full', '完整');
+  static readonly BRIEF: ClipNotify = new ClipNotify('brief', '简短');
+  static readonly OFF: ClipNotify = new ClipNotify('off', '关闭');
+
+  static readonly entries: ClipNotify[] = [ClipNotify.FULL, ClipNotify.BRIEF, ClipNotify.OFF];
+
+  /** 不认识的值按完整（同核心） */
+  static of(s: string): ClipNotify {
+    for (let i = 0; i < ClipNotify.entries.length; i++) {
+      if (ClipNotify.entries[i].wire === s) {
+        return ClipNotify.entries[i];
+      }
+    }
+    return ClipNotify.FULL;
+  }
+}
+
+/** 越界的单张上限夹到 1..50 */
+export function clampImageMb(v: number): number {
+  return Math.min(Math.max(v, 1), CLIP_IMAGE_MAX_MB);
+}
+
+function clampTransferMb(v: number): number {
+  return Math.min(Math.max(v, 1), TRANSFER_MB_MAX);
+}
+
+export interface ClipInit {
+  enabled?: boolean;
+  text?: boolean;
+  files?: boolean;
+  autoWrite?: boolean;
+  images?: boolean;
+  notify?: ClipNotify;
+  imageMaxMb?: number;
+  autoAcceptMb?: number;
+  fileMaxMb?: number;
+}
+
+/**
+ * 设备互联（设置里的 `clip`）；全关是缺省，不写出；提示方式与单张上限是缺省值时也不写出。
+ * text（同步剪贴板）与 files（文件互传）缺省为开、开着不写出，只在总开关 enabled 开着时才生效
+ */
+export class SyncClip {
+  enabled: boolean = false;
+  text: boolean = true;
+  files: boolean = true;
+  autoWrite: boolean = false;
+  images: boolean = false;
+  notify: ClipNotify = ClipNotify.FULL;
+  imageMaxMb: number = CLIP_IMAGE_DEFAULT_MB;
+  /** 手机上没有设置项，但要原样写回（设置整份覆盖，丢了就回到默认） */
+  autoAcceptMb: number = TRANSFER_AUTO_ACCEPT_DEFAULT_MB;
+  fileMaxMb: number = TRANSFER_FILE_MAX_DEFAULT_MB;
+
+  constructor(init: ClipInit = {}, base: SyncClip | null = null) {
+    this.enabled = pickOr<boolean>(init.enabled, base !== null ? base.enabled : false);
+    this.text = pickOr<boolean>(init.text, base !== null ? base.text : true);
+    this.files = pickOr<boolean>(init.files, base !== null ? base.files : true);
+    this.autoWrite = pickOr<boolean>(init.autoWrite, base !== null ? base.autoWrite : false);
+    this.images = pickOr<boolean>(init.images, base !== null ? base.images : false);
+    this.notify = pickOr<ClipNotify>(init.notify, base !== null ? base.notify : ClipNotify.FULL);
+    this.imageMaxMb = pickOr<number>(init.imageMaxMb, base !== null ? base.imageMaxMb : CLIP_IMAGE_DEFAULT_MB);
+    this.autoAcceptMb = pickOr<number>(init.autoAcceptMb,
+      base !== null ? base.autoAcceptMb : TRANSFER_AUTO_ACCEPT_DEFAULT_MB);
+    this.fileMaxMb = pickOr<number>(init.fileMaxMb, base !== null ? base.fileMaxMb : TRANSFER_FILE_MAX_DEFAULT_MB);
+  }
+
+  copy(init: ClipInit = {}): SyncClip {
+    return new SyncClip(init, this);
+  }
+
+  equals(o: SyncClip): boolean {
+    return this.enabled === o.enabled && this.text === o.text && this.files === o.files &&
+      this.autoWrite === o.autoWrite && this.images === o.images && this.notify.wire === o.notify.wire &&
+      this.imageMaxMb === o.imageMaxMb && this.autoAcceptMb === o.autoAcceptMb && this.fileMaxMb === o.fileMaxMb;
+  }
+
+  toJson(): JsonObject {
+    const o: JsonObject = emptyObj();
+    o['enabled'] = this.enabled;
+    o['auto_write'] = this.autoWrite;
+    o['images'] = this.images;
+    if (!this.text) {
+      o['text'] = false;
+    }
+    if (!this.files) {
+      o['files'] = false;
+    }
+    if (this.notify.wire !== ClipNotify.FULL.wire) {
+      o['notify'] = this.notify.wire;
+    }
+    if (this.imageMaxMb !== CLIP_IMAGE_DEFAULT_MB) {
+      o['image_max_mb'] = this.imageMaxMb;
+    }
+    if (this.autoAcceptMb !== TRANSFER_AUTO_ACCEPT_DEFAULT_MB) {
+      o['auto_accept_mb'] = this.autoAcceptMb;
+    }
+    if (this.fileMaxMb !== TRANSFER_FILE_MAX_DEFAULT_MB) {
+      o['file_max_mb'] = this.fileMaxMb;
+    }
+    return o;
+  }
+
+  static parse(o: JsonObject): SyncClip {
+    return new SyncClip({
+      enabled: jsonBool(o, 'enabled'),
+      text: jsonBool(o, 'text', true),
+      files: jsonBool(o, 'files', true),
+      autoWrite: jsonBool(o, 'auto_write'),
+      images: jsonBool(o, 'images'),
+      notify: ClipNotify.of(jsonString(o, 'notify')),
+      imageMaxMb: clampImageMb(jsonInt(o, 'image_max_mb', CLIP_IMAGE_DEFAULT_MB)),
+      autoAcceptMb: clampTransferMb(jsonInt(o, 'auto_accept_mb', TRANSFER_AUTO_ACCEPT_DEFAULT_MB)),
+      fileMaxMb: clampTransferMb(jsonInt(o, 'file_max_mb', TRANSFER_FILE_MAX_DEFAULT_MB)),
+    });
+  }
+}
+
 /** 内容开关改动：只改 content，其余设置原样（setSettings 是整份覆盖） */
 export function contentSwitchSteps(saved: SyncForm, content: SyncContent): SyncStep[] {
   return [new SetSettingsStep(saved.copy({ content: content }).toSettingsJson())];
@@ -1349,8 +1626,8 @@ export class BackendKind {
   }
 
   static readonly OFFICIAL: BackendKind = new BackendKind('official', '官方同步', '用清风账号登录，空间由清风托管');
-  static readonly WEBDAV: BackendKind = new BackendKind('webdav', 'WebDAV', '坚果云、群晖、Nextcloud 等网盘或自建服务');
-  static readonly S3: BackendKind = new BackendKind('s3', 'S3 兼容存储', 'Cloudflare R2、阿里云 OSS、腾讯云 COS、MinIO 等对象存储');
+  static readonly WEBDAV: BackendKind = new BackendKind('webdav', 'WebDAV', '坚果云、Nextcloud 等网盘');
+  static readonly S3: BackendKind = new BackendKind('s3', 'S3 兼容存储', 'R2、阿里云 OSS 等对象存储');
   static readonly UNKNOWN: BackendKind = new BackendKind('', '未知存储类型', UNKNOWN_BACKEND_TEXT);
 
   /** 向导里可选的类型，按显示顺序 */
@@ -1397,6 +1674,7 @@ export interface FormInit {
   intervalMin?: number;
   deviceName?: string;
   content?: SyncContent;
+  clip?: SyncClip;
   officialAccountId?: string;
   officialAccount?: string;
   raw?: string;
@@ -1424,6 +1702,8 @@ export class SyncForm {
   deviceName: string = '';
   /** 各类内容是否参与同步 */
   content: SyncContent = new SyncContent();
+  /** 设备互联（不依赖存储） */
+  clip: SyncClip = new SyncClip();
   /** 官方同步的账号号与显示用的打码邮箱 */
   officialAccountId: string = '';
   officialAccount: string = '';
@@ -1444,6 +1724,7 @@ export class SyncForm {
     this.intervalMin = pickOr<number>(init.intervalMin, base !== null ? base.intervalMin : DEFAULT_INTERVAL_MIN);
     this.deviceName = pickOr<string>(init.deviceName, base !== null ? base.deviceName : '');
     this.content = pickOr<SyncContent>(init.content, base !== null ? base.content : new SyncContent());
+    this.clip = pickOr<SyncClip>(init.clip, base !== null ? base.clip : new SyncClip());
     this.officialAccountId = pickOr<string>(init.officialAccountId, base !== null ? base.officialAccountId : '');
     this.officialAccount = pickOr<string>(init.officialAccount, base !== null ? base.officialAccount : '');
     this.raw = pickOr<string>(init.raw, base !== null ? base.raw : '{}');
@@ -1496,6 +1777,11 @@ export class SyncForm {
     } else {
       s = jsonWithout(s, 'content');
     }
+    if (!this.clip.equals(new SyncClip())) {
+      s['clip'] = this.clip.toJson();
+    } else {
+      s = jsonWithout(s, 'clip');
+    }
     // 旧版安卓页写过的范围开关，核心已不认
     s = jsonWithout(s, 'scope');
     if (this.kind === BackendKind.UNKNOWN) {
@@ -1539,6 +1825,7 @@ export function parseForm(json: string): SyncForm {
   const inner = jsonObject(root, 'settings');
   const s: JsonObject = inner !== null ? inner : root;
   const co = jsonObject(s, 'content');
+  const cl = jsonObject(s, 'clip');
   let f = new SyncForm({
     enabled: jsonBool(s, 'enabled'),
     intervalMin: jsonInt(s, 'interval_min', DEFAULT_INTERVAL_MIN),
@@ -1554,6 +1841,7 @@ export function parseForm(json: string): SyncForm {
         extensions: jsonBool(co, 'extensions', true),
       }) :
       new SyncContent(),
+    clip: cl !== null ? SyncClip.parse(cl) : new SyncClip(),
     raw: JSON.stringify(s),
   });
   const b = jsonObject(s, 'backend');
@@ -1998,15 +2286,18 @@ export function removeDeviceArgs(id: string): string {
   return JSON.stringify(a);
 }
 
-export function resetArgs(): string {
-  const a: JsonObject = emptyObj();
-  a['confirm'] = true;
-  return JSON.stringify(a);
+export function conflictDesc(n: number): string {
+  return '有 ' + n + ' 个冲突副本，请手动处理';
 }
 
 /** 照打的文字对上了才放行重置（忽略首尾空白） */
 export function resetWordOk(typed: string): boolean {
   return typed.trim() === RESET_CONFIRM_WORD;
+}
+
+/** 「重置远端」按钮可点：确认词对上、指定的密钥（可空）合法、没有命令在途 */
+export function resetReady(typed: string, key: string, busy: boolean): boolean {
+  return !busy && resetWordOk(typed) && resetKeyCheck(key) instanceof CheckOk;
 }
 
 /** 清除同步配置：本机回到未配置，不动词库、学习数据与远端 */
@@ -2034,6 +2325,10 @@ export enum WizStep {
   IDENTITY,
   DONE,
 }
+
+export const WIZ_STEPS: WizStep[] = [
+  WizStep.STORAGE, WizStep.TEST, WizStep.LOGIN, WizStep.CONTENT, WizStep.KEY, WizStep.IDENTITY, WizStep.DONE,
+];
 
 /**
  * 标题里的「n / 5」；完成页不编号（null）。contentFirst：内容步排在同步密钥之前（远端还没有库、或本机已加入）；
@@ -2097,6 +2392,101 @@ export function backStep(step: WizStep): WizStep | null {
   }
 }
 
+/** 向导每一步页顶：加重的「第 N/5 步 · 步骤名」、一句短说明、ⓘ 里的长说明（可空） */
+export class WizHead {
+  heading: string;
+  lead: string | null;
+  info: string | null;
+
+  constructor(heading: string, lead: string | null, info: string | null) {
+    this.heading = heading;
+    this.lead = lead;
+    this.info = info;
+  }
+}
+
+function wizHeadBase(step: WizStep, fromLink: boolean, remoteInit: boolean, reconfigure: boolean): WizHead {
+  switch (step) {
+    case WizStep.STORAGE:
+      return new WizHead('连接存储', '同步数据在本机加密后存到你选的存储', reconfigure ? WIZ_INFO_RECONFIGURE : WIZ_INFO_FIRST);
+    case WizStep.LOGIN:
+      return new WizHead('登录清风账号', '同步数据仍在本机加密后才上传', null);
+    case WizStep.TEST:
+      return new WizHead('测试连接', '保存存储设置并检查能否连上', WIZ_INFO_TEST);
+    case WizStep.CONTENT:
+      return new WizHead('同步内容', '词库、短语和设置始终同步', null);
+    case WizStep.KEY:
+      return remoteInit ? new WizHead('加入同步库', '粘贴其他设备上的同步密钥', WIZ_INFO_JOIN) :
+        new WizHead(fromLink ? '创建同步库' : '生成同步密钥', '存储里还没有同步库', WIZ_INFO_CREATE);
+    case WizStep.IDENTITY:
+      return new WizHead('本机身份', '选择本机以什么身份加入', WIZ_INFO_IDENTITY);
+    default:
+      return new WizHead('设置完成', null, null);
+  }
+}
+
+export function wizHead(step: WizStep, contentFirst: boolean, fromLink: boolean, remoteInit: boolean,
+  reconfigure: boolean): WizHead {
+  const h = wizHeadBase(step, fromLink, remoteInit, reconfigure);
+  const n = wizStepNumber(step, contentFirst);
+  return n === null ? h : new WizHead('第 ' + n + '/5 步 · ' + h.heading, h.lead, h.info);
+}
+
+/**
+ * 向导底部主按钮的文字；null = 没有主按钮（登录步成功后自动往下走）。
+ * 远端没有库、还没生成密钥时，主按钮就是「生成 / 建库」本身；生成后要勾「已保存」才能下一步
+ */
+export function wizPrimaryText(step: WizStep, remoteInit: boolean, hasNewKey: boolean, ownKey: boolean,
+  fromLink: boolean): string | null {
+  switch (step) {
+    case WizStep.LOGIN:
+      return null;
+    case WizStep.IDENTITY:
+      return '确定';
+    case WizStep.DONE:
+      return '完成';
+    case WizStep.KEY:
+      if (remoteInit || hasNewKey) {
+        return '下一步';
+      }
+      if (fromLink) {
+        return '创建同步库';
+      }
+      return ownKey ? '用这把密钥建库' : '生成同步密钥';
+    default:
+      return '下一步';
+  }
+}
+
+export function wizPrimaryEnabled(step: WizStep, busy: boolean, testOk: boolean, remoteInit: boolean, hasNewKey: boolean,
+  keyAck: boolean, idLoaded: boolean): boolean {
+  if (busy) {
+    return false;
+  }
+  switch (step) {
+    case WizStep.TEST:
+      return testOk;
+    case WizStep.LOGIN:
+      return false;
+    case WizStep.KEY:
+      return remoteInit || !hasNewKey || keyAck;
+    case WizStep.IDENTITY:
+      return idLoaded;
+    default:
+      return true;
+  }
+}
+
+/** 「上一步」：有上一步可回、且没在显示刚生成的密钥（那时只能往前） */
+export function wizShowBack(step: WizStep, hasNewKey: boolean): boolean {
+  return backStep(step) !== null && !hasNewKey;
+}
+
+/** 身份选项「作为新设备」的副标题 */
+export function idNewDeviceDesc(myId: string): string {
+  return '改用新设备号（如 ' + myId + '-2），单独成组';
+}
+
 /** 完成页的一句话，按从哪一步结束区分 */
 export function doneText(from: WizStep, mode: string): string {
   if (from === WizStep.KEY && mode === 'init') {
@@ -2150,9 +2540,24 @@ export function wizardTestSteps(form: SyncForm, secret: string): SyncStep[] {
   return steps;
 }
 
-/** 第 3 步：远端为空时生成同步密钥（不看输入框），已有时粘贴同步密钥加入 */
-export function wizardKeySteps(remoteInitialized: boolean, key: string): SyncPlan {
-  return remoteInitialized ? importKeySteps(key) : new PlanRun(createKeySteps());
+/** 第 3 步：远端为空时生成同步密钥（ownKey 时用输入框里的那把），已有时粘贴同步密钥加入 */
+export function wizardKeySteps(remoteInitialized: boolean, key: string, ownKey: boolean = false): SyncPlan {
+  if (remoteInitialized) {
+    return importKeySteps(key);
+  }
+  if (!ownKey) {
+    return new PlanRun(createKeySteps());
+  }
+  const c = precheck(key);
+  if (c instanceof CheckBad) {
+    return new PlanInvalid((c as CheckBad).reason);
+  }
+  return new PlanRun([new CommandStep('create_key', createKeyArgs((c as CheckOk).key))]);
+}
+
+/** 建库步用不用输入框里的密钥：手动选了「使用已有密钥」，或来自配置文本且框里有密钥（清空则随机） */
+export function useOwnKey(chosen: boolean, fromLink: boolean, key: string): boolean {
+  return chosen || (fromLink && !isBlank(key));
 }
 
 /** 测试连接失败后能否「重试」（不再带密码）：这次没发新密码，或 set_secret（第 secretStep 步）已成功 */
@@ -2370,17 +2775,20 @@ export function groupDevices(devs: SyncDevice[], myGroup: string): SyncGroup[] {
   return groups;
 }
 
-/** 本机区「同步组」的值：组名（没有就用组号）· N 台设备；名册还没到时不写台数 */
-export function groupLine(group: string, groupName: string, devs: SyncDevice[]): string {
-  const name = groupName.length > 0 ? groupName : group;
-  let n = 0;
+function groupSize(group: string, devs: SyncDevice[]): number {
   const gs = groupDevices(devs, group);
   for (let i = 0; i < gs.length; i++) {
     if (gs[i].id === group) {
-      n = gs[i].devices.length;
-      break;
+      return gs[i].devices.length;
     }
   }
+  return 0;
+}
+
+/** 本机区「同步组」的值：组名（没有就用组号）· N 台设备；名册还没到时不写台数 */
+export function groupLine(group: string, groupName: string, devs: SyncDevice[]): string {
+  const name = groupName.length > 0 ? groupName : group;
+  const n = groupSize(group, devs);
   return n === 0 ? name : name + ' · ' + n + ' 台设备';
 }
 
@@ -2611,31 +3019,84 @@ export function checkDeviceId(id: string): SyncPair<string, string | null> {
   return pair<string, string | null>(s, err);
 }
 
-/** 改号保存的步骤：设备号变了先 `rename_device`，显示名称变了再写设置；都没变为空 */
-export function renameSteps(curId: string, newId: string, saved: SyncForm, newName: string): SyncPlan {
-  const idc = checkDeviceId(newId);
-  if (idc.second !== null) {
-    return new PlanInvalid(idc.second);
+/** 改设备号：变了发 `rename_device`，没变为空 */
+export function deviceIdSteps(curId: string, newId: string): SyncPlan {
+  const c = checkDeviceId(newId);
+  if (c.second !== null) {
+    return new PlanInvalid(c.second);
   }
-  const nc = checkDeviceName(newName);
-  if (nc.second !== null) {
-    return new PlanInvalid(nc.second);
+  if (c.first === curId) {
+    return new PlanRun([]);
   }
-  const steps: SyncStep[] = [];
-  if (idc.first !== curId) {
-    const a: JsonObject = emptyObj();
-    a['id'] = idc.first;
-    steps.push(new CommandStep('rename_device', JSON.stringify(a)));
-  }
-  if (nc.first !== saved.deviceName.trim()) {
-    steps.push(new SetSettingsStep(saved.copy({ deviceName: nc.first }).toSettingsJson()));
-  }
-  return new PlanRun(steps);
+  const a: JsonObject = emptyObj();
+  a['id'] = c.first;
+  return new PlanRun([new CommandStep('rename_device', JSON.stringify(a))]);
 }
 
-/** 改号已成功而显示名称没存上时，要让用户知道 */
-export function renameFailure(index: number, e: string): string {
-  return index > 0 ? '设备号已改，显示名称未保存（' + e + '）' : e;
+/** 改显示名称：变了写设置，没变为空 */
+export function deviceNameSteps(saved: SyncForm, newName: string): SyncPlan {
+  const c = checkDeviceName(newName);
+  if (c.second !== null) {
+    return new PlanInvalid(c.second);
+  }
+  return new PlanRun(c.first === saved.deviceName.trim() ? [] :
+    [new SetSettingsStep(saved.copy({ deviceName: c.first }).toSettingsJson())]);
+}
+
+/** 同步页里点开对话框改的单个值：标题、输入框标签、对话框里的一句说明、出错时的动作名 */
+export class EditField {
+  readonly title: string;
+  readonly label: string;
+  readonly hint: string;
+  readonly action: string;
+
+  private constructor(title: string, label: string, hint: string, action: string) {
+    this.title = title;
+    this.label = label;
+    this.hint = hint;
+    this.action = action;
+  }
+
+  static readonly NAME: EditField = new EditField('显示名称', '留空用系统设备名', '其他设备上看到的本机名字', '修改显示名称');
+  static readonly DEVICE_ID: EditField =
+    new EditField('设备号', '小写字母、数字、短横线', '区分同一存储里的各台设备；与另一台撞号时给本机换一个', '修改设备号');
+  static readonly GROUP_NEW: EditField =
+    new EditField('新建独立组', '组名（可不填）', '本机退出当前组，单独成组', '新建独立组');
+  static readonly GROUP_RENAME: EditField =
+    new EditField('重命名本组', '新的组名', '只改组的显示名，组内设备不变', '重命名本组');
+
+  static readonly entries: EditField[] =
+    [EditField.NAME, EditField.DEVICE_ID, EditField.GROUP_NEW, EditField.GROUP_RENAME];
+}
+
+/** 对话框打开时的初值 */
+export function fieldInitial(f: EditField, device: string, saved: SyncForm, groupName: string): string {
+  if (f === EditField.NAME) {
+    return saved.deviceName;
+  }
+  if (f === EditField.DEVICE_ID) {
+    return device;
+  }
+  return f === EditField.GROUP_RENAME ? groupName : '';
+}
+
+/** 对话框「确定」要发的步骤；没变为空（直接关框），不合法给原因（显示在框内） */
+export function fieldPlan(f: EditField, input: string, device: string, saved: SyncForm, groupName: string): SyncPlan {
+  if (f === EditField.NAME) {
+    return deviceNameSteps(saved, input);
+  }
+  if (f === EditField.DEVICE_ID) {
+    return device.length === 0 ? new PlanInvalid('还没读到本机设备号，请稍后再试') : deviceIdSteps(device, input);
+  }
+  const rename = f === EditField.GROUP_RENAME;
+  const c = checkGroupName(input, rename);
+  if (c.second !== null) {
+    return new PlanInvalid(c.second);
+  }
+  if (!rename) {
+    return new PlanRun(groupChangeCommands(new GroupNewGroup(c.first)));
+  }
+  return new PlanRun(c.first === groupName.trim() ? [] : groupChangeCommands(new GroupRename(c.first)));
 }
 
 /** 校验组名：去首尾空白，超长拒绝；required 时不能为空 */
@@ -2715,6 +3176,18 @@ export function groupChangeCommands(c: GroupChange): CommandStep[] {
 /** 加入已有组前的确认文案 */
 export function joinConfirmText(theirs: boolean): string {
   return theirs ? '本机设置将被组内设置替换（已备份）' : '组内其他设备的设置将被本机替换';
+}
+
+/** 同步组页顶部的当前组：组名（没有用组号）· N 台；名册没到时只写组名 */
+export function currentGroupLine(group: string, groupName: string, devs: SyncDevice[]): string {
+  const name = groupName.length > 0 ? groupName : group;
+  const n = groupSize(group, devs);
+  return n === 0 ? name : name + ' · ' + n + ' 台';
+}
+
+/** 「加入其他组」行的说明 */
+export function joinableSummary(n: number): string {
+  return n === 0 ? '没有可加入的其他组' : n + ' 个组可加入';
 }
 
 /** 「显示名称」行的值：名册里的显示名，还没有时退回设置里的名称 */
@@ -2818,13 +3291,14 @@ export function exportCopiedText(encrypted: boolean): string {
 function linkArgs(text: string, passphrase: string): string {
   const a: JsonObject = emptyObj();
   a['link'] = text;
+  a['reveal'] = true;
   if (passphrase.length > 0) {
     a['passphrase'] = passphrase;
   }
   return JSON.stringify(a);
 }
 
-/** 预检：只解析不连接。口令框没显示时不带口令 */
+/** 解析配置文本：只解析不连接，带 `reveal` 取回存储密码与同步密钥，用来预填向导。口令框没显示时不带口令 */
 export function inspectLinkSteps(text: string, passphrase: string): SyncPlan {
   if (isBlank(text)) {
     return new PlanInvalid('请粘贴配置文本');
@@ -2835,9 +3309,49 @@ export function inspectLinkSteps(text: string, passphrase: string): SyncPlan {
   return new PlanRun([new CommandStep('inspect_link', linkArgs(text, passphrase))]);
 }
 
-/** 确认后导入：`import_link` → 读状态（看是否待确认身份） */
-export function importLinkSteps(text: string, passphrase: string): SyncStep[] {
-  return [new CommandStep('import_link', linkArgs(text, passphrase)), new ReadStatusStep()];
+/** 导入配置文本后向导的起点：预填的存储表单、存储密码、同步密钥、官方账号 */
+export class LinkStart {
+  form: SyncForm;
+  secret: string;
+  key: string;
+  expectAccount: string | null;
+
+  constructor(form: SyncForm, secret: string, key: string, expectAccount: string | null) {
+    this.form = form;
+    this.secret = secret;
+    this.key = key;
+    this.expectAccount = expectAccount;
+  }
+}
+
+/** 把解析结果铺到向导第 1 步：表单在 base（已保存的设置）上改存储字段，其余（间隔、内容等）原样保留 */
+export function linkStart(p: LinkInspectOk, base: SyncForm): LinkStart {
+  let f: SyncForm;
+  let expect: string | null = null;
+  if (p.backendKind === BackendKind.OFFICIAL) {
+    f = base.copy({
+      kind: p.backendKind,
+      officialAccountId: p.accountId,
+      officialAccount: p.location,
+      skipCertVerify: false,
+    });
+    const id = p.accountId.trim();
+    expect = id.length > 0 ? id : null;
+  } else if (p.backendKind === BackendKind.S3) {
+    f = base.copy({
+      kind: p.backendKind,
+      s3Endpoint: p.endpoint,
+      s3Region: p.region,
+      s3Bucket: p.bucket,
+      s3Prefix: p.prefix,
+      s3AccessKeyId: p.account,
+      s3PathStyle: p.pathStyle,
+      skipCertVerify: p.skipCertVerify,
+    });
+  } else {
+    f = base.copy({ kind: p.backendKind, wdUrl: p.location, wdUser: p.account, skipCertVerify: p.skipCertVerify });
+  }
+  return new LinkStart(f, p.secret, p.key, expect);
 }
 
 /** inspect_link 的结论 */
@@ -2849,7 +3363,17 @@ export abstract class LinkInspect {
   }
 }
 
-/** 解析成功：确认框里显示的存储信息（不含密码与密钥） */
+export interface LinkDetailInit {
+  endpoint?: string;
+  region?: string;
+  bucket?: string;
+  prefix?: string;
+  pathStyle?: boolean;
+  secret?: string;
+  key?: string;
+}
+
+/** 解析成功：确认框里显示存储信息；secret / key 只用来预填向导，不显示、不写日志 */
 export class LinkInspectOk extends LinkInspect {
   encrypted: boolean;
   /** 存储类型（安卓 `LinkInspect.Ok.kind`；基类的 kind 是判别字段，故另名） */
@@ -2861,9 +3385,19 @@ export class LinkInspectOk extends LinkInspect {
   skipCertVerify: boolean;
   /** 官方同步的账号号（登录时作期望账号），其余为空 */
   accountId: string;
+  /** S3 的各字段（location 是拼好的显示串） */
+  endpoint: string;
+  region: string;
+  bucket: string;
+  prefix: string;
+  pathStyle: boolean;
+  /** 存储密码，仅 reveal 解析才有，可为空 */
+  secret: string;
+  /** 同步密钥，仅 reveal 解析才有 */
+  key: string;
 
   constructor(encrypted: boolean, kind: BackendKind, location: string, account: string, skipCertVerify: boolean,
-    accountId: string = '') {
+    accountId: string = '', detail: LinkDetailInit = {}) {
     super('ok');
     this.encrypted = encrypted;
     this.backendKind = kind;
@@ -2871,10 +3405,26 @@ export class LinkInspectOk extends LinkInspect {
     this.account = account;
     this.skipCertVerify = skipCertVerify;
     this.accountId = accountId;
+    this.endpoint = pickOr<string>(detail.endpoint, '');
+    this.region = pickOr<string>(detail.region, '');
+    this.bucket = pickOr<string>(detail.bucket, '');
+    this.prefix = pickOr<string>(detail.prefix, '');
+    this.pathStyle = pickOr<boolean>(detail.pathStyle, false);
+    this.secret = pickOr<string>(detail.secret, '');
+    this.key = pickOr<string>(detail.key, '');
   }
 
   withSkipCertVerify(skip: boolean): LinkInspectOk {
-    return new LinkInspectOk(this.encrypted, this.backendKind, this.location, this.account, skip, this.accountId);
+    const d: LinkDetailInit = {
+      endpoint: this.endpoint,
+      region: this.region,
+      bucket: this.bucket,
+      prefix: this.prefix,
+      pathStyle: this.pathStyle,
+      secret: this.secret,
+      key: this.key,
+    };
+    return new LinkInspectOk(this.encrypted, this.backendKind, this.location, this.account, skip, this.accountId, d);
   }
 }
 
@@ -2930,6 +3480,15 @@ export function parseInspect(json: string): LinkInspect {
   } else {
     location = jsonString(b, 'url');
   }
+  const detail: LinkDetailInit = {
+    endpoint: s3 ? jsonString(b, 'endpoint') : '',
+    region: s3 ? jsonString(b, 'region') : '',
+    bucket: s3 ? jsonString(b, 'bucket') : '',
+    prefix: s3 ? jsonString(b, 'prefix') : '',
+    pathStyle: s3 && jsonBool(b, 'path_style'),
+    secret: jsonString(o, 'secret'),
+    key: jsonString(o, 'key'),
+  };
   return new LinkInspectOk(
     jsonBool(o, 'encrypted'),
     kind,
@@ -2937,6 +3496,7 @@ export function parseInspect(json: string): LinkInspect {
     official ? '' : (s3 ? jsonString(b, 'access_key_id') : jsonString(b, 'user')),
     jsonBool(o, 'skip_cert_verify'),
     official ? jsonString(b, 'account_id') : '',
+    detail,
   );
 }
 
@@ -2976,28 +3536,39 @@ export function importLinkFailure(e: string): SyncPair<string, boolean> {
 
 // ───────────────────────────── 子页路由 ─────────────────────────────
 
-/** 同步页的子页：title 即路由名与标题栏文字，走设置页统一的导航（进出动画、返回保留滚动位置） */
+/**
+ * 同步页的子页：title 即路由名与标题栏文字，走设置页统一的导航（进出动画、返回保留滚动位置）。
+ * parent 非空的是二级子页（路由的 detail 层），只从它的上级进入，返回回到上级
+ */
 export class SyncFlow {
   readonly title: string;
+  readonly parent: SyncFlow | null;
 
-  private constructor(title: string) {
+  private constructor(title: string, parent: SyncFlow | null = null) {
     this.title = title;
+    this.parent = parent;
   }
 
   static readonly WIZARD: SyncFlow = new SyncFlow('配置向导');
   static readonly LINK_IMPORT: SyncFlow = new SyncFlow('从配置文本导入');
   static readonly LINK_EXPORT: SyncFlow = new SyncFlow('导出配置文本');
   static readonly IDENTITY: SyncFlow = new SyncFlow('确认本机身份');
-  static readonly RENAME: SyncFlow = new SyncFlow('名称与设备号');
-  static readonly GROUP: SyncFlow = new SyncFlow('修改同步组');
+  static readonly GROUP: SyncFlow = new SyncFlow('同步组');
+  static readonly GROUP_JOIN: SyncFlow = new SyncFlow('加入其他组', SyncFlow.GROUP);
   static readonly KEY_VIEW: SyncFlow = new SyncFlow('同步密钥');
   static readonly RESET: SyncFlow = new SyncFlow('重置远端');
-  static readonly PURGE: SyncFlow = new SyncFlow('清除已移除设备的数据');
+  static readonly DEVICES: SyncFlow = new SyncFlow('设备列表');
+  static readonly PURGE: SyncFlow = new SyncFlow('清除已移除设备的数据', SyncFlow.DEVICES);
   static readonly USAGE: SyncFlow = new SyncFlow('空间占用');
+  static readonly PAIR: SyncFlow = new SyncFlow('设备配对');
+  static readonly PAIR_HOST: SyncFlow = new SyncFlow('添加设备', SyncFlow.PAIR);
+  static readonly CLIP_OPTIONS: SyncFlow = new SyncFlow('更多选项');
+  static readonly TRANSFER: SyncFlow = new SyncFlow('互传记录');
 
   static readonly entries: SyncFlow[] = [
-    SyncFlow.WIZARD, SyncFlow.LINK_IMPORT, SyncFlow.LINK_EXPORT, SyncFlow.IDENTITY, SyncFlow.RENAME,
-    SyncFlow.GROUP, SyncFlow.KEY_VIEW, SyncFlow.RESET, SyncFlow.PURGE, SyncFlow.USAGE,
+    SyncFlow.WIZARD, SyncFlow.LINK_IMPORT, SyncFlow.LINK_EXPORT, SyncFlow.IDENTITY, SyncFlow.GROUP,
+    SyncFlow.GROUP_JOIN, SyncFlow.KEY_VIEW, SyncFlow.RESET, SyncFlow.DEVICES, SyncFlow.PURGE, SyncFlow.USAGE,
+    SyncFlow.PAIR, SyncFlow.PAIR_HOST, SyncFlow.CLIP_OPTIONS, SyncFlow.TRANSFER,
   ];
 
   static of(title: string | null): SyncFlow | null {
@@ -3009,17 +3580,18 @@ export class SyncFlow {
     return null;
   }
 
-  /** 当前子页：三层路由时取最深一层 */
+  /** 当前子页：二级子页取 detail，否则取 sub */
   static current(sub: string | null, detail: string | null): SyncFlow | null {
     return SyncFlow.of(detail !== null ? detail : sub);
   }
 
-  /** 从当前位置打开 f 后的 (sub, detail)：都是一级子页（sub 保留，同安卓未使用） */
-  static openFrom(_sub: string | null, f: SyncFlow): SyncPair<string, string | null> {
-    return pair<string, string | null>(f.title, null);
+  /** 打开 f 后的 (sub, detail)：二级子页挂在它的上级之下，一级子页清掉 detail */
+  static openFrom(f: SyncFlow): SyncPair<string, string | null> {
+    const p = f.parent;
+    return p !== null ? pair<string, string | null>(p.title, f.title) : pair<string, string | null>(f.title, null);
   }
 
-  /** 关闭当前子页后的 (sub, detail)：回上一层 */
+  /** 关闭当前子页后的 (sub, detail)：二级回上级，一级回主页面 */
   static up(sub: string | null, detail: string | null): SyncPair<string | null, string | null> {
     return detail !== null ? pair<string | null, string | null>(sub, null) : pair<string | null, string | null>(null, null);
   }

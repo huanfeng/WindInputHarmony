@@ -12,19 +12,23 @@ import { fileIo as fs, ReadOptions } from '@kit.CoreFileKit';
 import { process, util } from '@kit.ArkTS';
 import { common } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import type { EngineCommand, WindCore } from 'libwind_harmony.so';
+import type { ClipEvent, EngineCommand, WindCore } from 'libwind_harmony.so';
 import { WindSync } from 'libwind_harmony.so';
 import { DataDirs } from '../core/DataDirs';
 import { DeferredSession, mayBuildDict } from '../core/DeferredSession';
 import { KeyDropStats } from '../core/KeyDropStats';
 import { collectExtraSections, DiagPair } from '../settings/Diagnostics';
 import { SYNC_SETTINGS_FILE, SyncDeviceNaming, syncDeviceNaming } from '../settings/sync/SyncHub';
+import { SharePeer, ShareResult, ShareSent } from '../settings/sync/ShareModel';
+import { ReceiveStore } from '../core/ReceiveStore';
+import { LinkEvent, LinkHandle, LinkHost, LinkHub } from './LinkHub';
+import { LinkPlatformIo } from './LinkPlatformIo';
 import { SyncHandleLike, SyncRpcHost } from './SyncRpc';
 import {
   ERR_UNAVAILABLE, EVENT_REQUEST, EVENT_RESPONSE, PUBLISH_TIMEOUT_MS, RPC_BUNDLE, RpcError, RpcServerCore,
   sendWithTimeout,
 } from './RpcProtocol';
-import { DATA_GROUP_ID, ROOT_GROUP } from './RpcMethods';
+import { DATA_GROUP_ID, LINK_OUT_DIR, ROOT_GROUP, ROOT_RECEIVE } from './RpcMethods';
 import {
   FileEntry, FileStat, ImeStatus, readyWithin, ROOT_DATA, ROOT_LOCAL, ROOT_MOBILE, ROOT_TMP, ROOT_USER,
   RpcDispatcher, RpcFileSystem, RpcHost,
@@ -162,8 +166,8 @@ function deviceNaming(context: common.Context): SyncDeviceNaming {
     deviceInfo.deviceType ?? '');
 }
 
-/** 绑定层 WindSync → SyncRpc 的句柄接口（ArkTS 不认结构类型，显式包一层） */
-class WindSyncHandle implements SyncHandleLike {
+/** 绑定层 WindSync → SyncRpc / LinkHub 的句柄接口（ArkTS 不认结构类型，显式包一层） */
+class WindSyncHandle implements SyncHandleLike, LinkHandle {
   private h: WindSync;
 
   constructor(h: WindSync) {
@@ -193,12 +197,82 @@ class WindSyncHandle implements SyncHandleLike {
   shutdown(): void {
     this.h.shutdown();
   }
+
+  setClipListener(listener: (event: LinkEvent) => void): void {
+    this.h.setClipListener((ev: ClipEvent): void => listener(ev));
+  }
+
+  clipReply(ask: number, ok: boolean): void {
+    this.h.clipReply(ask, ok);
+  }
+
+  clipStart(): void {
+    this.h.clipStart();
+  }
+
+  clipStop(): void {
+    this.h.clipStop();
+  }
+
+  clipShareSessionStart(): void {
+    this.h.clipShareSessionStart();
+  }
+
+  clipShareSessionEnd(): void {
+    this.h.clipShareSessionEnd();
+  }
+
+  clipSharePeers(): SharePeer[] {
+    return this.h.clipSharePeers();
+  }
+
+  clipSharePending(): Promise<number> {
+    return this.h.clipSharePending();
+  }
+
+  clipSendText(key: string, text: string): Promise<ShareResult> {
+    return this.h.clipSendText(key, text);
+  }
+
+  clipSendImage(key: string, path: string): Promise<ShareResult> {
+    return this.h.clipSendImage(key, path);
+  }
+
+  clipSendFile(key: string, path: string, name: string): Promise<ShareSent> {
+    return this.h.clipSendFile(key, path, name);
+  }
+
+  transferAccept(id: string): Promise<void> {
+    return this.h.transferAccept(id);
+  }
+
+  transferReject(id: string): Promise<void> {
+    return this.h.transferReject(id);
+  }
+
+  transferCancel(id: string): Promise<void> {
+    return this.h.transferCancel(id);
+  }
+
+  onLocalCopy(text: string, excluded: boolean): void {
+    this.h.onLocalCopy(text, excluded);
+  }
+
+  onLocalImageCopy(png: Uint8Array): void {
+    this.h.onLocalImageCopy(png);
+  }
+
+  fetchImage(id: string): Promise<void> {
+    return this.h.fetchImage(id);
+  }
 }
 
 class ImeRpcHost implements RpcHost {
   private session: DeferredSession;
   /** 数据同步句柄的持有者（RpcServer 建好后注入） */
   sync: SyncRpcHost | null = null;
+  /** 设备互联（同上） */
+  link: LinkHub | null = null;
   private roots: Map<string, string> = new Map<string, string>();
   private startedAt: number = Date.now();
   handledCount: () => number = (): number => 0;
@@ -211,6 +285,7 @@ class ImeRpcHost implements RpcHost {
     this.roots.set(ROOT_LOCAL, dirs.localRoot);
     this.roots.set(ROOT_DATA, dirs.dataDir);
     this.roots.set(ROOT_TMP, filesDir + '/rpc-tmp');
+    this.roots.set(ROOT_RECEIVE, filesDir + '/' + ReceiveStore.PRIVATE_DIR_NAME);
   }
 
   /** 共享目录（dataGroupIds，签名 profile 带 data-group-ids 时才有）：两进程都能直接读写 */
@@ -267,6 +342,14 @@ class ImeRpcHost implements RpcHost {
     }
     return sync.call(op, args);
   }
+
+  linkCall(op: string, args: Record<string, Object>, file: string): Promise<Object | null> {
+    const link = this.link;
+    if (link === null) {
+      return Promise.reject(new RpcError(ERR_UNAVAILABLE, '设备互联不可用：' + op));
+    }
+    return link.call(op, args, file);
+  }
 }
 
 export class RpcServer {
@@ -278,20 +361,30 @@ export class RpcServer {
   private context: common.Context;
   private sync: SyncRpcHost;
   private syncSettingsPath: string;
+  private linkIo: LinkPlatformIo;
+  /** 设备互联：剪贴板同步、发送到、互传文件 */
+  readonly link: LinkHub;
 
-  constructor(session: DeferredSession, dirs: DataDirs, filesDir: string, context: common.Context) {
+  constructor(session: DeferredSession, dirs: DataDirs, filesDir: string, context: common.Context,
+    linkHost: LinkHost) {
     this.context = context;
     this.host = new ImeRpcHost(session, dirs, filesDir);
     this.syncSettingsPath = dirs.localRoot + '/' + SYNC_SETTINGS_FILE;
+    const recvDir = filesDir + '/' + ReceiveStore.PRIVATE_DIR_NAME;
+    this.linkIo = new LinkPlatformIo(context, recvDir, this.syncSettingsPath);
     // 同步句柄：等核心就绪后在会话上建（保序），状态目录 = 核心的 localRoot（同安卓 SyncHub）
     this.sync = new SyncRpcHost((): Promise<SyncHandleLike> => this.host.whenCoreReady()
       .then((): Promise<Object | null> => session.submit<Object | null>('sync handle', (c: WindCore): Object => {
         const n = deviceNaming(context);
         return new WindSyncHandle(new WindSync(c, dirs.userRoot, dirs.localRoot, n.name, n.model, n.desktop,
-          filesDir + '/transfer'));
+          recvDir));
       }, false))
       .then((h: Object | null): SyncHandleLike => h as WindSyncHandle));
     this.host.sync = this.sync;
+    this.link = new LinkHub((): Promise<LinkHandle> => this.sync.get()
+      .then((h: SyncHandleLike): LinkHandle => h as WindSyncHandle),
+      (): LinkHandle | null => this.sync.current() as WindSyncHandle | null, this.linkIo, linkHost);
+    this.host.link = this.link;
     const dispatcher = new RpcDispatcher(this.host, new FsRpcFileSystem());
     this.core = new RpcServerCore((frame: string): Promise<void> => this.publish(frame),
       (method: string, argsJson: string): Promise<string> => dispatcher.handle(method, argsJson));
@@ -320,9 +413,12 @@ export class RpcServer {
   }
 
   start(): void {
+    this.linkIo.cleanStale(this.link.pendingFiles(), [this.context.filesDir + '/rpc-tmp/' + LINK_OUT_DIR]);
     this.context.getGroupDir(DATA_GROUP_ID).then((dir: string): void => {
       if (dir !== undefined && dir !== null && dir.length > 0) {
         this.host.setGroupDir(dir);
+        this.linkIo.groupDir = dir;
+        this.linkIo.cleanStale(this.link.pendingFiles(), [dir + '/' + LINK_OUT_DIR]);
         hilog.info(DOMAIN, TAG, '共享目录：%{public}s', dir);
       }
     }).catch((e: BusinessError): void => {
@@ -368,6 +464,7 @@ export class RpcServer {
 
   stop(): void {
     this.stopped = true;
+    this.link.destroy();
     this.sync.shutdown();
     const sub = this.subscriber;
     this.subscriber = null;

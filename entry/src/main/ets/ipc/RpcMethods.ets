@@ -7,7 +7,8 @@
 //   `core.runCommand` 单独走会话：可能现编词库的命令进工作线程，做完中枢自己重读方案与状态。
 // - `file.*`：输入法沙箱里的文本 / 二进制读写、列目录、删除（keyboard.toml、keymap.toml、皮肤、符号页、
 //   方案包暂存……），路径限定在几个根目录下，出厂 data/ 只读。
-// - 少数专用：`rpc.ping`（进程与核心状态）、`rpc.echo`（通道自检）、`diag.info`、`sync.*`。
+// - 少数专用：`rpc.ping`（进程与核心状态）、`rpc.echo`（通道自检）、`diag.info`、`sync.*`、
+//   `link.*`（设备互联，见 LinkHub）。
 //
 // 参数：core.* 为 JSON 数组；其余为 JSON 对象（字段见各 Args 类）。结果一律 JSON 文本。
 
@@ -29,6 +30,7 @@ export const M_FILE_DELETE: string = 'file.delete';
 export const M_FILE_RESOLVE: string = 'file.resolveData';
 export const CORE_PREFIX: string = 'core.';
 export const SYNC_PREFIX: string = 'sync.';
+export const LINK_PREFIX: string = 'link.';
 
 /** 文件根目录（输入法沙箱里） */
 export const ROOT_USER: string = 'user';
@@ -37,6 +39,10 @@ export const ROOT_LOCAL: string = 'local';
 export const ROOT_DATA: string = 'data';
 /** 临时区（方案包 / 词库导入文件的暂存，<files>/rpc-tmp）：核心的 schemePreview 等要真实路径 */
 export const ROOT_TMP: string = 'tmp';
+/** 互传收到、等用户保存的文件（只读；保存完由 link.saved 删） */
+export const ROOT_RECEIVE: string = 'receive';
+/** tmp / group 根下放要发送的文件的子目录：发完由输入法进程删，残留下次启动时清 */
+export const LINK_OUT_DIR: string = 'link-out';
 /** 两进程共享的目录（context.getGroupDir(DATA_GROUP_ID)）；签名 profile 没带 data-group-ids 时不存在 */
 export const ROOT_GROUP: string = 'group';
 export const DATA_GROUP_ID: string = 'group.com.windinput.ime';
@@ -151,6 +157,8 @@ export interface RpcHost {
   diagnostics(): string;
   /** 同步句柄的一次调用；没有同步句柄时 reject unavailable */
   syncCall(op: string, args: Object[]): Promise<Object | null>;
+  /** 设备互联；file 是要发送的文件的绝对路径（没有为空串） */
+  linkCall(op: string, args: Record<string, Object>, file: string): Promise<Object | null>;
 }
 
 // ───────────────────────────── 参数 ─────────────────────────────
@@ -479,6 +487,9 @@ export class RpcDispatcher {
         return this.host.syncCall(method.substring(SYNC_PREFIX.length), argsArray(argsJson))
           .then((v: Object | null): string => json(v));
       }
+      if (method.startsWith(LINK_PREFIX)) {
+        return this.link(method.substring(LINK_PREFIX.length), argsObject(argsJson));
+      }
       return Promise.resolve(this.plain(method, argsJson));
     } catch (e) {
       return Promise.reject(e as Error);
@@ -499,6 +510,19 @@ export class RpcDispatcher {
       .then((): Promise<Object | null> => this.host.withCore(name,
         (c: WindCore): Object | null => callCore(c, name, args), false))
       .then((v: Object | null): string => json(v));
+  }
+
+  /** 要发送的文件只收 tmp / group 根下 link-out 里的：发完要删，别的路径不能给 */
+  private link(op: string, a: Record<string, Object>): Promise<string> {
+    let file = '';
+    if (op === 'sendImage' || op === 'sendFile') {
+      const root = str(a, 'root');
+      if ((root !== ROOT_TMP && root !== ROOT_GROUP) || !str(a, 'path').startsWith(LINK_OUT_DIR + '/')) {
+        throw new RpcError(ERR_BAD_ARGS, '要发送的文件不在暂存目录');
+      }
+      file = this.resolve(a, true);
+    }
+    return this.host.linkCall(op, a, file).then((v: Object | null): string => json(v));
   }
 
   /**
@@ -523,6 +547,9 @@ export class RpcDispatcher {
     const root = str(o, 'root');
     if (write && root === ROOT_DATA) {
       throw new RpcError(ERR_BAD_ARGS, '出厂数据目录只读');
+    }
+    if (write && root === ROOT_RECEIVE) {
+      throw new RpcError(ERR_BAD_ARGS, '接收目录只读');
     }
     const base = this.host.rootPath(root);
     if (base === null) {

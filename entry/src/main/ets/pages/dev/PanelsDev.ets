@@ -280,6 +280,14 @@ class DevClipboardListener extends ClipboardWindowListener {
     log(`Clipboard.onPasteText ${text}`);
   }
 
+  onPickImage(id: string): void {
+    log(`Clipboard.onPickImage ${id}`);
+  }
+
+  onReadClip(): void {
+    log('Clipboard.onReadClip');
+  }
+
   onBackToKeyboard(): void {
     log('Clipboard.onBackToKeyboard');
   }

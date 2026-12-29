@@ -27,7 +27,7 @@ import { SchemeSettingsPage } from './SchemeSettingsUi';
 import { SettingsNav, SlotArgs, SlotKey, registerSlot, registerSubPrefix } from './SettingsNav';
 import { SettingsSymbols } from './SettingsSymbols';
 import { StatsSection } from './StatsScreen';
-import { SyncPage } from './SyncScreens';
+import { SyncBar, SyncPage } from './SyncScreens';
 
 // ── 本批已实现 ─────────────────────────────────────────────────
 
@@ -153,6 +153,11 @@ function syncPage(a: SlotArgs) {
 }
 
 @Builder
+function syncBar(a: SlotArgs) {
+  SyncBar({ route: a.route })
+}
+
+@Builder
 function skinBlock(a: SlotArgs) {
   SkinSection()
 }
@@ -223,4 +228,5 @@ export function registerBuiltinSlots(): void {
   registerSlot(SlotKey.pageTop('about'), wrapBuilder(aboutTop));
   registerSlot(SlotKey.subpage('about', SUB_PRIVACY), wrapBuilder(privacyPage));
   registerSlot(SlotKey.wholePage(PAGE_SYNC), wrapBuilder(syncPage));
+  registerSlot(SlotKey.pageBar(PAGE_SYNC), wrapBuilder(syncBar));
 }

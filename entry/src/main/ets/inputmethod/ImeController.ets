@@ -39,6 +39,12 @@ import { HiddenSchemas } from '../core/HiddenSchemas';
 import { KeyDropReason, KeyDropStats } from '../core/KeyDropStats';
 import { suspendsLearning } from '../core/LearningPolicy';
 import { ClipboardStore, isSensitiveClipTag } from '../core/ClipboardStore';
+import { ClipEntries } from '../core/ClipEntries';
+import { ClipImages } from '../core/ClipImages';
+import { LinkHost } from '../ipc/LinkHub';
+import { receivedLine, receivedToast } from '../settings/sync/ClipSyncModel';
+import { SyncClip } from '../settings/sync/SyncModel';
+import { hasImage, isSyncedImage, PasteImageSource, writePngClip, writeTextClip } from './SystemClip';
 import { RecentStore } from '../core/RecentStore';
 import { AssocHold, AssocHoldReason } from '../service/AssocHold';
 import { DeleteUndo } from '../service/DeleteUndo';
@@ -538,6 +544,15 @@ export class ImeController implements ImeHub {
         this.root.bar.showClipSuggestion(text);
       }
     };
+    this.clipboardStore.onCopied = (text: string, sensitive: boolean): void =>
+      this.rpcServer?.link.onLocalCopy(text, sensitive);
+    this.clipboardStore.imagesOn = (): boolean => {
+      const c = this.linkSettings();
+      return c.enabled && c.images;
+    };
+    this.clipboardStore.imageMaxMb = (): number => this.linkSettings().imageMaxMb;
+    this.clipboardStore.onImageCopied = (png: Uint8Array): void => this.rpcServer?.link.onLocalImage(png);
+    this.clipboardStore.onImageNotice = (text: string): void => this.notice(NoticeKind.PROBLEM, text);
     this.startClipboardWatch();
 
     // 触感：视图只调钩子，振动器挂在这里
@@ -548,7 +563,7 @@ export class ImeController implements ImeHub {
     this.setupRoot();
     AppStorage.setOrCreate<InputRootModel>(ROOT_KEY, this.root);
     this.session.start();
-    this.rpcServer = new RpcServer(this.session, dirs, files, context);
+    this.rpcServer = new RpcServer(this.session, dirs, files, context, this.linkHost());
     this.rpcServer.start();
     this.root.bar.setPreparing(true);
     this.createPanel(context);
@@ -1155,6 +1170,7 @@ export class ImeController implements ImeHub {
     // 数据同步：到期（距上次满同步间隔）才起一轮，全程异步，不碰按键（安卓 SyncHub.syncIfDue）
     if (this.rpcServer !== null) {
       this.rpcServer.kickSync();
+      this.rpcServer.link.keyboardShown();
     }
     this.selecting = false;
     this.applyGaps();
@@ -1227,6 +1243,7 @@ export class ImeController implements ImeHub {
   /** 安卓 onFinishInputView：键盘收起，清掉组合态（否则半截码会在下次弹出时冒出来） */
   private onFinishInputView(): void {
     this.inputViewShown = false;
+    this.rpcServer?.link.keyboardHidden();
     // 电脑形态实体键盘打字：面板切成候选窗时系统报的隐藏，组字在候选窗里继续
     if (this.desktopTyping) {
       return;
@@ -1649,6 +1666,18 @@ export class ImeController implements ImeHub {
     const n = engineNotice(kind, text);
     if (n !== null) {
       this.offerNotice(n);
+    }
+  }
+
+  /** 收到剪贴板 / 图片的提示：键盘开着写进提示行、同一设备连着来的合并计数；没开着走 Toast */
+  private received(group: string, notify: boolean, toast: string | null, line: (count: number) => string): void {
+    if (toast === null) {
+      return;
+    }
+    if (this.keysVisible()) {
+      this.offerNotice(new Notice(NoticeKind.MESSAGE, line(1), group, line));
+    } else if (notify) {
+      this.systemToast(toast);
     }
   }
 
@@ -2989,10 +3018,72 @@ export class ImeController implements ImeHub {
     this.showKeyboard();
   }
 
+  onPickImage(id: string): void {
+    const server = this.rpcServer;
+    if (server === null) {
+      return;
+    }
+    this.notice(NoticeKind.DONE, ClipImages.FETCHING);
+    server.link.fetchImage(id).then((err: string | null): void => {
+      if (err !== null) {
+        this.notice(NoticeKind.FAILED, '图片获取失败：' + err);
+      }
+    });
+  }
+
+  onReadClip(): void {
+    this.readSystemClip();
+  }
+
+  private linkSettings(): SyncClip {
+    return this.rpcServer === null ? new SyncClip() : this.rpcServer.link.clipSettings();
+  }
+
+  /** 设备互联收到的东西落到键盘上（安卓 SyncHub.ClipHost） */
+  private linkHost(): LinkHost {
+    const host: LinkHost = {
+      onClipReceived: (id: string, from: string, text: string, notify: boolean): void => {
+        if (this.clipboardStore === null || !this.clipboardStore.addFromSync(text, from, id)) {
+          return;
+        }
+        // 提示不带正文；粘贴建议与本机复制一样，只在键盘上显示
+        const c = this.linkSettings();
+        const suggest = !this.directInput && this.clipSuggestionEnabled;
+        this.received('text:' + from, notify, receivedToast(from, c.notify, c.autoWrite), (n: number): string =>
+          receivedLine(from, c.notify, c.autoWrite, suggest && !this.composing, n));
+        if (suggest) {
+          this.root.bar.showClipSuggestion(text);
+        }
+      },
+      writeClipboard: (text: string): Promise<boolean> => {
+        // 先登记：监听报回的那一次只留内存，不进历史文件
+        this.clipboardStore?.expectSyncWrite(text);
+        return writeTextClip(text);
+      },
+      onImageOffered: (id: string, from: string, size: number, thumb: Uint8Array, notify: boolean): void => {
+        if (this.clipboardStore === null || !this.clipboardStore.addImageFromSync(id, from, size, thumb)) {
+          return;
+        }
+        const mode = this.linkSettings().notify;
+        this.received('image:' + from, notify, ClipImages.receivedToast(from, mode), (n: number): string =>
+          ClipImages.receivedLine(from, mode, n));
+      },
+      // 鸿蒙没有把图片直接插进输入框的接口，一律放进系统剪贴板
+      writeImage: (png: Uint8Array): Promise<boolean> => writePngClip(png).then((ok: boolean): boolean => {
+        this.notice(NoticeKind.DONE, ClipImages.ON_CLIPBOARD);
+        return ok;
+      }),
+      onNotice: (text: string, problem: boolean): void =>
+        this.notice(problem ? NoticeKind.PROBLEM : NoticeKind.MESSAGE, text),
+      onClipDisabled: (): void => this.clipboardStore?.clearSync(),
+    };
+    return host;
+  }
+
   /**
    * 系统剪贴板监听（安卓 ClipboardManager.OnPrimaryClipChangedListener）：变化时读出文本交给
-   * ClipboardStore.offerClip（入库规则在那里）。读剪贴板需要 ohos.permission.READ_PASTEBOARD，
-   * 拿不到时只记一笔日志，剪贴板面板仍可管理已有历史。
+   * ClipboardStore.offerClip（入库规则在那里）。读其他应用复制的内容需要 ohos.permission.READ_PASTEBOARD，
+   * 拿不到时只记一笔日志，剪贴板面板改放系统的粘贴控件（onReadClip）。
    */
   private startClipboardWatch(): void {
     try {
@@ -3017,8 +3108,16 @@ export class ImeController implements ImeHub {
     }
     try {
       const data = pasteboard.getSystemPasteboard().getDataSync();
+      const sensitive = isSensitiveClipTag(data.getProperty().tag);
+      const mimes = data.getMimeTypes();
+      if (!sensitive && hasImage(mimes)) {
+        if (!isSyncedImage(data)) {
+          store.offerImage(mimes, new PasteImageSource(data));
+        }
+        return;
+      }
       const text = data.getPrimaryText();
-      store.offerClip(text === undefined ? null : text, isSensitiveClipTag(data.getProperty().tag));
+      store.offerClip(text === undefined ? null : text, sensitive, ClipEntries.isText(mimes));
     } catch (e) {
       const err = e as BusinessError;
       hilog.warn(DOMAIN, TAG, '读剪贴板失败：%{public}d %{public}s', err.code, err.message);
