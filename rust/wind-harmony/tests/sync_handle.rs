@@ -37,6 +37,7 @@ fn sync_handle_reads_settings_and_status_as_json() {
         "测试机",
         "Huawei Test",
         false,
+        &local.join("receive").to_string_lossy(),
     );
 
     let settings = sync.get_settings();
@@ -69,6 +70,7 @@ fn cloned_handle_commands_from_worker_thread() {
         "测试机",
         "Huawei Test",
         false,
+        &local.join("receive").to_string_lossy(),
     );
     let worker = sync.clone();
     let reply = std::thread::spawn(move || worker.command("list_devices", ""))
@@ -79,6 +81,45 @@ fn cloned_handle_commands_from_worker_thread() {
         sync.command("list_devices", ""),
         "克隆与原句柄应是同一个同步实例"
     );
+    sync.shutdown();
+}
+
+/// 从没开过设备互联：没有对端，发送如实回失败的原因、不卡住；文件打不开不进核心。
+#[test]
+fn share_without_circle_reports_reason() {
+    let root = std::env::temp_dir().join("wind-harmony-test-share");
+    let _ = std::fs::remove_dir_all(&root);
+    let (user, local) = (root.join("u"), root.join("l"));
+    let core = WindCore::new(
+        &data_dir().to_string_lossy(),
+        &user.to_string_lossy(),
+        &local.to_string_lossy(),
+        "wubi86",
+        Arc::new(Silent),
+    );
+    let sync = SyncHandle::new(
+        &core,
+        &user.to_string_lossy(),
+        &local.to_string_lossy(),
+        "测试机",
+        "Huawei Test",
+        false,
+        &local.join("receive").to_string_lossy(),
+    );
+    assert!(sync.clip_share_peers().is_empty());
+    let text = sync.clip_send_text("nobody", "你好".into());
+    assert_ne!(text.kind, "ok");
+    assert_ne!(text.kind, "failed", "应给出具体原因");
+    let missing = sync.clip_send_file("nobody", "/no/such/file", "x.bin");
+    assert_eq!(
+        (missing.result.kind.as_str(), missing.id.as_str()),
+        ("failed", "")
+    );
+    let file = root.join("x.bin");
+    std::fs::write(&file, b"abc").unwrap();
+    let sent = sync.clip_send_file("nobody", &file.to_string_lossy(), "x.bin");
+    assert_ne!(sent.result.kind, "ok");
+    assert!(sync.transfer_accept("nope").is_err());
     sync.shutdown();
 }
 

@@ -5,6 +5,7 @@
 // 「复制」由宿主处理（onCopy / 菜单项 action == 'copy'）。
 import type { CandidateMenuItemInfo, CandidateTooltipInfo } from 'libwind_harmony.so';
 import { buildTooltipRows, canShowTooltip, TooltipRow } from './PopupLogic';
+import { ZiGenFonts } from './ZiGenFonts';
 
 /** 菜单里的一格（安卓 core.CandidateMenuEntry；current = 当前项，强调色底 + 粗字，方案选择卡片用） */
 export class PopupMenuItem {
@@ -41,6 +42,10 @@ export class CandidatePopupModel {
   /** 提示卡右上的「更多操作 ›」是否给 */
   hasMore: boolean = false;
 
+  /** 这张提示卡里字根用的字体注册名；空串 = 没有字根或字体不可用 */
+  ziFamily: string = '';
+  readonly ziFonts: ZiGenFonts = new ZiGenFonts();
+
   /** 卡片 / 菜单收起时回调（含点外面、点项后）；被新卡片顶掉不算收起（仍在显示） */
   onDismissed: (() => void) | null = null;
   private copyCb: (() => void) | null = null;
@@ -55,8 +60,9 @@ export class CandidatePopupModel {
    * 候选长按的第一步：提示卡——候选、各段提示（编码 / 读音 / 释义…，与电脑版悬停气泡同一份模板），
    * 标题行右侧「复制」与「更多操作 ›」。点「更多操作」时宿主应换成 show() 那张菜单。
    * 没有任何提示段就不弹（宿主应直接给菜单）。onMore 为 null 不放「更多操作」。
+   * chaiziFont 是当前方案的字根字体文件，没配传 null（用随包的）。
    */
-  showTooltip(title: string, sections: CandidateTooltipInfo[], onCopy: () => void,
+  showTooltip(title: string, sections: CandidateTooltipInfo[], chaiziFont: string | null, onCopy: () => void,
     onMore: (() => void) | null): void {
     this.replaceBegin();
     if (!canShowTooltip(sections)) {
@@ -64,7 +70,9 @@ export class CandidatePopupModel {
       return;
     }
     this.title = title;
-    this.rows = buildTooltipRows(sections);
+    const rows = buildTooltipRows(sections);
+    this.ziFamily = this.ziFonts.familyFor(rows, chaiziFont);
+    this.rows = rows;
     this.items = [];
     this.copyCb = onCopy;
     this.moreCb = onMore;

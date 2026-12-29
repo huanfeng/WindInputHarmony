@@ -19,6 +19,7 @@ abis=("$@")
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 rust_dir="$root/rust"
+target_dir="${CARGO_TARGET_DIR:-$rust_dir/target}"
 libs_dir="$root/entry/libs"
 
 # OHOS_NDK_HOME = 含 native/ 的目录（napi-build-ohos 也读这个变量）。
@@ -39,7 +40,7 @@ echo "OHOS_NDK_HOME: $OHOS_NDK_HOME"
 
 llvm="$OHOS_NDK_HOME/native/llvm/bin"
 sysroot="$OHOS_NDK_HOME/native/sysroot"
-wrap_dir="$rust_dir/target/ohos-toolchain"
+wrap_dir="$target_dir/ohos-toolchain"
 mkdir -p "$wrap_dir"
 
 for abi in "${abis[@]}"; do
@@ -71,6 +72,6 @@ WRAP
     (cd "$rust_dir" && cargo "${args[@]}")
 
     mkdir -p "$libs_dir/$abi"
-    cp "$rust_dir/target/$triple/$profile/libwind_harmony.so" "$libs_dir/$abi/"
+    cp "$target_dir/$triple/$profile/libwind_harmony.so" "$libs_dir/$abi/"
     echo "OK: $abi → entry/libs/$abi/libwind_harmony.so ($(du -h "$libs_dir/$abi/libwind_harmony.so" | cut -f1))"
 done

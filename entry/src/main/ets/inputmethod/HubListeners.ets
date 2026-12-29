@@ -43,6 +43,8 @@ export interface ImeHub {
   onCandidateLongPressed(index: number): void;
   // 面板
   onPasteText(text: string): void;
+  onPickImage(id: string): void;
+  onReadClip(): void;
   onBackToKeyboard(): void;
   onEmojiSelected(emoji: string): void;
   onEmojiBackspace(): void;
@@ -219,6 +221,14 @@ export class HubClipboardListener extends ClipboardWindowListener {
 
   onPasteText(text: string): void {
     this.hub.onPasteText(text);
+  }
+
+  onPickImage(id: string): void {
+    this.hub.onPickImage(id);
+  }
+
+  onReadClip(): void {
+    this.hub.onReadClip();
   }
 
   onBackToKeyboard(): void {

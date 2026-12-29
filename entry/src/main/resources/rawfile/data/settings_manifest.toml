@@ -660,6 +660,34 @@ enabled_when = "schema.pinyin.aux_code.direct"
 page = "scheme_form"
 section = "辅助码"
 schemes = ["pinyin", "shuangpin"]
+key = "schema.pinyin.aux_code.direct_max_len"
+source = "engine"
+type = "select"
+title = "每字最多辅码位数"
+summary = "直接辅助码每个字最多敲几位"
+detail = "设为 1 时只认 1 位字形码，后面的字母一律当下一个音节，少误触；设为 2 时 1 位或 2 位都认。按引导键筛选不受此限。"
+enabled_when = "schema.pinyin.aux_code.direct"
+options = [
+  { value = "1", label = "1 位" },
+  { value = "2", label = "2 位" },
+]
+
+[[item]]
+page = "scheme_form"
+section = "辅助码"
+schemes = ["pinyin", "shuangpin"]
+key = "schema.pinyin.aux_code.any_position"
+source = "engine"
+type = "toggle"
+title = "词组任意位置匹配"
+summary = "引导键筛选时可从任一字对起"
+detail = "关闭时从词组首字起逐字对首码。开启后可从任一字对起、可跳字，一个字也可占多位，记得哪个字就敲哪个字。"
+enabled_when = "schema.pinyin.aux_code.enabled"
+
+[[item]]
+page = "scheme_form"
+section = "辅助码"
+schemes = ["pinyin", "shuangpin"]
 key = "schema.pinyin.aux_code.max_phrase_len"
 source = "engine"
 type = "int"
@@ -2088,6 +2116,27 @@ source = "engine"
 type = "toggle"
 title = "标点联想"
 summary = "联想里给出常接的标点"
+
+[[item]]
+page = "input"
+section = "联想输入"
+key = "mobile.association.cursor"
+source = "engine"
+type = "toggle"
+title = "光标联想"
+summary = "挪动光标改字时，按光标处给联想"
+detail = "点到正文中间某处（未选中文字、没在打字）时，按光标前后的内容出联想；光标落在词中间时不出。"
+
+[[item]]
+page = "input"
+section = "联想输入"
+key = "input.association.model"
+source = "engine"
+type = "toggle"
+title = "模型排序"
+summary = "按前文语境给联想重新排序"
+detail = "用离线训练的小模型看光标前的内容，把更可能接着写的词排到前面，并补进几个它看好的词。没有模型数据时不起作用。"
+advanced = true
 
 [[item]]
 page = "input"

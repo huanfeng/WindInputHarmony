@@ -141,7 +141,7 @@ struct BarDevPage {
       { title: '拆字', inline: false, lines: [' 木 ', '第二行：很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长很长'] },
       { title: '释义', inline: false, lines: ['第一行释义', '第二行释义'] },
     ];
-    this.bar.popup.showTooltip(title, sections,
+    this.bar.popup.showTooltip(title, sections, null,
       (): void => log(`popup.copy(${title})`),
       (): void => this.showCandidateMenu(index, title));
   }

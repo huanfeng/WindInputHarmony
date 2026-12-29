@@ -178,6 +178,7 @@ export type SlotBuilder = WrappedBuilder<[SlotArgs]>;
  * - pageTop(page)：一级页里、清单分组之前（方案列表、统计、词库总览、关于）
  * - pageBottom(page)：一级页里、清单分组之后（外观页的皮肤与长按提示、键盘布局页的入口、高级页的恢复默认）
  * - wholePage(page)：整页代码画、连同它的各层子页（数据同步）
+ * - pageBar(page)：该页各层底部固定的按钮栏，画在滚动区之下（数据同步的子页；没有按钮时区块自己不占位）
  * - sectionBottom(page, section)：清单二级页里、卡片之后（联想学习、Emoji 附加模块、快捷候选来源入口）
  * - subpage(page, sub)：代码画的二级页（我的词条、隐私政策……；名字要进 RESERVED_SUBPAGES）
  * - subPrefix(page, prefix)：按前缀匹配的二级页及其详情（方案设置页 `scheme:<id>`）
@@ -194,6 +195,10 @@ export class SlotKey {
 
   static wholePage(page: string): string {
     return 'page:' + page;
+  }
+
+  static pageBar(page: string): string {
+    return 'bar:' + page;
   }
 
   static sectionBottom(page: string, section: string): string {

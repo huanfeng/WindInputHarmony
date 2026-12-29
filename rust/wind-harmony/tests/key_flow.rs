@@ -1299,6 +1299,19 @@ fn reload_config(core: &WindCore) {
     });
 }
 
+/// 拆字段的字根字体随方案给：五笔 86 自带，给出存在的文件。
+#[test]
+fn chaizi_font_comes_from_scheme() {
+    let Some((core, _rec, _env)) = setup_exclusive("chaizi_font") else {
+        return;
+    };
+    let p = core.chaizi_font().expect("五笔 86 自带字根字体");
+    assert!(
+        p.ends_with("HeiTiZiGen.ttf") && std::path::Path::new(&p).is_file(),
+        "{p}"
+    );
+}
+
 /// 长按提示的段开关：「拆字」出厂关着；打开并重载后候选提示里多出拆字段，关回去后状态复原。
 /// 段名按原文定位（`编码{(${code_source})}` 这类模板名也能开关），显示名去掉了可选组。
 #[test]

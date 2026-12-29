@@ -2,8 +2,15 @@
 // 见 ../PureModules.ets。按字母序追加。
 
 import '../Json';
+import '../../settings/sync/ClipSyncModel';
+import '../../settings/sync/ClipUiState';
+import '../../settings/sync/KeyUiState';
 import '../../settings/sync/OAuthCallbackGate';
+import '../../settings/sync/ShareInput';
+import '../../settings/sync/ShareModel';
 import '../../settings/sync/SyncHub';
+import '../../settings/sync/SyncKeyModel';
 import '../../settings/sync/SyncModel';
-import '../../settings/sync/SyncUiState';
+import '../../settings/sync/SyncPageModel';
 import '../../settings/sync/SyncTime';
+import '../../settings/sync/SyncUiState';

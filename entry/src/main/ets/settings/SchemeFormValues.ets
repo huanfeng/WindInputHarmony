@@ -55,7 +55,7 @@ export interface SchemeFormIo {
 
 export class SchemeFormValues implements ItemValues {
   schemeId: string;
-  version: number = 0;
+  private ownVersion: number = 0;
   /** 混输方案的成员 `[主成员, 次成员]` */
   members: string[] = [];
   private io: SchemeFormIo;
@@ -75,6 +75,11 @@ export class SchemeFormValues implements ItemValues {
     this.warn = warn;
   }
 
+  /** 带上 global 的版本：键盘自己的项写在那边，只算自己的话改完看不出变化 */
+  get version(): number {
+    return this.ownVersion + (this.global !== null ? this.global.version : 0);
+  }
+
   /** 读核心。失败返回原因 */
   load(): string | null {
     try {
@@ -83,7 +88,7 @@ export class SchemeFormValues implements ItemValues {
       this.defaults = flattenConfig(f.defaultValues);
       this.builtin = flattenConfig(f.builtin);
       this.members = f.members;
-      this.version++;
+      this.ownVersion++;
       return null;
     } catch (e) {
       if (e instanceof ConfigException) {

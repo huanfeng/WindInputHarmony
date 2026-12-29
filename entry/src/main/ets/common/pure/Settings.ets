@@ -10,6 +10,7 @@ import '../../settings/ItemValues';
 import '../../settings/KeymapEditModel';
 import '../../settings/LicensesSection';
 import '../../settings/NumpadSymbolsSection';
+import '../../settings/PeerState';
 import '../../settings/PrivacySection';
 import '../../settings/QuickSources';
 import '../../settings/SchemaDetailSection';

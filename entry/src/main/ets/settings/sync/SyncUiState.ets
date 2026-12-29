@@ -1,34 +1,41 @@
-// 数据同步页的界面状态（移植自安卓 settings/SyncSection.kt 的 SyncUiState / execute / StepsResult）。
+// 「同步与互联」页的界面状态（移植自安卓 settings/SyncSection.kt 的 SyncUiState / execute / StepsResult / SyncHolder）。
 //
 // 安卓里它和 Compose 界面写在同一个文件；这里拆成不依赖平台的纯逻辑（host 上可测），平台能力经三个口注入：
 // - SyncCaller：同步句柄（输入法进程里的 WindSync，经 RPC 的 RpcSyncClient；测试里用假实现）；
 // - SyncNavPort：设置页路由（子页压栈 / 替换 / 出栈），当前子页由本类记着（activeFlow）；
-// - SyncPlatform：Toast、剪贴板、打开授权页（系统浏览器）、本机资源体量、时钟。
-// 界面层（settings/ui/SyncScreens.ets）用 @Observed 子类包一层，字段变化即重绘。
+// - SyncPlatform：Toast、剪贴板、打开授权页（系统浏览器）、本机资源体量、时钟、确认框、局域网与组播。
+// 界面层用 @Observed 子类包一层，字段变化即重绘；设备互联组在 clip（ClipUiState），密钥更换在 key（KeyUiState），
+// 两者也可传入 @Observed 子类的实例。各子页的标题、按钮、行文案在 SyncPageModel。
 //
 // 与安卓的差别：
 // - 命令在输入法进程里执行（安卓在本进程 IO 线程），这里每一步是一次 RPC，结果回到 UI 线程；
-// - 安卓的 confirmKey（Compose 里状态驱动的确认框）在这里由界面直接弹 AlertDialog，不进状态；
-// - 子页离开的通知（安卓 SyncHolder.onRoute → flowLeft）：经本类的 open / up 走的同步发生，系统返回手势与标题栏
-//   返回由子页组件的 aboutToDisappear 调 flowLeftBy 补上。
+// - 确认框由平台口弹（confirm），界面层不用自己画；带输入框的对话框（间隔、改名、加入组、输码、粘贴密钥）只给状态；
+// - 子页离开的通知（安卓 SyncHolder.onRoute → flowLeft）：经本类进出的同步发生，系统返回手势与标题栏返回由
+//   子页组件的 aboutToDisappear 调 flowLeftBy 补上；
+// - 导入配置文本、带着密钥去重置远端时，先换子页（清掉上一页的输入）再预填。安卓先填后换，重置页的预填会被
+//   一并清掉，向导的预填靠一个标志保住，而那个标志会让之后离开向导时少清一次机密。
 // 机密（存储密码、Secret、同步密钥、配置文本）只在字段里，提交后立刻清空，不写日志。
 
 import { jsonBool, jsonInt, jsonString, parseJsonObject } from '../../common/Json';
+import { ClipHost, ClipPlatform, ClipUiState, OneDone, ReplyDone } from './ClipUiState';
+import { KeyHost, KeyUiState } from './KeyUiState';
 import { callbackDelivery, Delivery, OAuthCallback } from './OAuthCallbackGate';
+import { CheckOk, KeyCheck, resetArgs, resetKeyCheck } from './SyncKeyModel';
 import {
-  BackendKind, backStep, bindSteps, canRefreshUsage, canRetryTest, checkGroupName, checkWizardStorage,
-  CLEAR_UNKNOWN, clearConfigSteps, clearFailure, CommandStep, connectionText, contentSwitchSteps, doneText,
-  exportCopiedText, exportLinkSteps, exportReply, failureText, GroupChange, groupChangeCommands, GroupJoin,
-  GroupNewGroup, GroupRename, hasResidue, IdentityChoice, identityCommands, identityOptions, identityPick,
-  IdentityView, identityView, importConfirmText, importLinkFailure, importLinkSteps, inspectLinkSteps, intervalChange, clampInterval,
-  joinableGroups, KEY_ACK, keyErrorText, keyFromReply, LINK_SWITCH_ACCOUNT, LinkInspect, LinkInspectBad,
-  LinkInspectNeedPassphrase, LinkInspectOk, linkNeedsPassphrase, linkSwitchesAccount, LocalSizes, loginErrorHint,
-  LoginEvent, loginEvent, LoginEventFailed, LoginEventOk, LoginPhase, LOGIN_TIMED_OUT, loginStartSteps,
-  masterSwitchSteps, nextStep, PageMode, pageMode, parseDevices, parseForm, parseInspect, parseStatus, PlanInvalid,
-  PlanRun, purgeFailure, purgeSteps, REMOTE_EMPTY, REMOTE_TAKEN, REMOTE_TAKEN_MSG, removeDeviceArgs,
-  renameFailure, renameSteps, resetArgs, resetWordOk, SetSettingsStep, SyncContent, SyncDevice, SyncFlow, SyncForm,
-  SyncGroup, SyncLogin, SyncPair, SyncPlan, SyncStatus, SyncStep, WizStep, wizardForm, wizardKeySteps, wizardTestSteps,
-  cloudContentLine, browserOpenFailed, purgeSummary,
+  BackendKind, backStep, bindSteps, browserOpenFailed, BUSY_CONNECT, BUSY_CONTENT, BUSY_CREATE, BUSY_IDENTITY,
+  BUSY_INSPECT, BUSY_JOIN, BUSY_RESET, canRefreshUsage, canRetryTest, checkWizardStorage, clampInterval, CLEAR_KEEP,
+  CLEAR_UNKNOWN, CLEAR_WHAT, clearConfigSteps, clearFailure, cloudContentLine, CommandStep, connectionText,
+  contentSwitchSteps, doneText, EditField, exportCopiedText, exportLinkSteps, exportReply, failureText, fieldInitial,
+  fieldPlan, groupChangeCommands, GroupJoin, hasResidue, IdentityChoice, identityCommands, identityOptions,
+  identityPick, IdentityView, identityView, importConfirmText, importLinkFailure, inspectLinkSteps, intervalChange,
+  KEY_ACK, keyErrorText, keyFromReply, KeyState, LINK_SWITCH_ACCOUNT, LinkInspect, LinkInspectBad,
+  LinkInspectNeedPassphrase, LinkInspectOk, linkNeedsPassphrase, LinkStart, linkStart, linkSwitchesAccount, LocalSizes,
+  loginErrorHint, LoginEvent, loginEvent, LoginEventFailed, LoginEventOk, LoginPhase, LOGIN_TIMED_OUT, loginStartSteps,
+  MASS_DELETE_WARN, masterSwitchSteps, nextStep, PageMode, pageMode, parseDevices, parseForm, parseInspect,
+  parseStatus, PlanInvalid, PlanRun, purgeConfirmText, purgeFailure, purgeSteps, REMOTE_EMPTY, REMOTE_TAKEN,
+  REMOTE_TAKEN_MSG, REMOVE_DEVICE_WARN, removeDeviceArgs, RESET_CONFIRM_TEXT, resetReady, SetSettingsStep, SyncClip,
+  SyncContent, SyncDevice, SyncFlow, SyncForm, SyncLogin, SyncPair, SyncPlan, SyncStatus, SyncStep, useOwnKey, WizStep,
+  wizardForm, wizardKeySteps, wizardTestSteps,
 } from './SyncModel';
 import { LocalDate, SyncZone, todayIn } from './SyncTime';
 
@@ -47,18 +54,18 @@ export interface SyncCaller {
   command(op: string, argsJson: string): Promise<string>;
 }
 
-/** 设置页路由里同步子页的进出 */
+/** 设置页路由里同步子页的进出。二级子页（f.parent 非空）只会压在它的上级之上 */
 export interface SyncNavPort {
-  /** 从同步主页面打开子页 */
+  /** 在当前页之上打开子页 */
   push(f: SyncFlow): void;
-  /** 子页换成另一个子页（安卓同一层的路由替换：导入配置文本之后接着确认身份） */
+  /** 当前子页换成另一个子页（导入配置文本之后进向导、同步密钥之后进重置远端） */
   replace(f: SyncFlow): void;
-  /** 关子页回主页面 */
+  /** 出栈一层：一级子页回主页面，二级子页回上级 */
   pop(): void;
 }
 
 /** 平台能力 */
-export interface SyncPlatform {
+export interface SyncPlatform extends ClipPlatform {
   toast(text: string): void;
   /** sensitive：标记敏感（同步密钥、配置文本），剪贴板预览与跨设备剪贴板不带它 */
   copy(label: string, text: string, sensitive: boolean): void;
@@ -67,8 +74,17 @@ export interface SyncPlatform {
   /** 本机用户目录里方案 / 皮肤 / 扩展的体量 */
   localSizes(): Promise<LocalSizes>;
   nowMs(): number;
-  /** 确认框：取消 / confirmText；点框外或取消走 onDismiss */
-  confirm(title: string, text: string, confirmText: string, onConfirm: () => void, onDismiss: () => void): void;
+  /** 确认框：取消 / confirmText；danger 用警示色；点框外或取消走 onDismiss */
+  confirm(title: string, text: string, confirmText: string, danger: boolean, onConfirm: () => void,
+    onDismiss: () => void): void;
+}
+
+/** 从主页面到某个子页的路径 */
+function flowPath(f: SyncFlow | null): SyncFlow[] {
+  if (f === null) {
+    return [];
+  }
+  return f.parent !== null ? [f.parent, f] : [f];
 }
 
 /** 一串步骤的执行结果：全部成功带回每一步的回执，失败带回第几步出错 */
@@ -126,7 +142,7 @@ function replyBool(reply: string, key: string): boolean {
 }
 
 /** 页面状态。同时只有一串命令在途（busy）；当前子页记在 activeFlow（路由的同步部分） */
-export class SyncUiState {
+export class SyncUiState implements ClipHost, KeyHost {
   private api: SyncCaller;
   private nav: SyncNavPort;
   private platform: SyncPlatform;
@@ -146,6 +162,8 @@ export class SyncUiState {
 
   /** 读到过一次设置与状态：之前不显示「开始配置…」，免得已配置的用户先看到它闪一下 */
   loaded: boolean = false;
+  /** 同步间隔对话框开着 */
+  intervalEditing: boolean = false;
   private devicesLoaded: boolean = false;
 
   // 存储表单（向导第 1 步）；机密只在 secret 里，提交即清空
@@ -159,6 +177,10 @@ export class SyncUiState {
   exportedKey: string = '';
   /** 重置远端前照打的确认文字 */
   resetTyped: string = '';
+  /** 重置远端时指定的新密钥（可空 = 随机） */
+  resetKey: string = '';
+  /** 向导建库时改用已有密钥（密钥填在 importKey） */
+  wizOwnKey: boolean = false;
 
   // 向导
   wizStep: WizStep = WizStep.STORAGE;
@@ -190,8 +212,11 @@ export class SyncUiState {
   linkNeedPass: boolean = false;
   /** 解析成功、等用户确认的存储信息；非空时界面弹确认框 */
   linkPreview: LinkInspectOk | null = null;
-  /** import_link 在途：可能要几分钟，期间不许关流程 */
-  importing: boolean = false;
+  /** 向导由配置文本预填：存储、密码、密钥都已填好，仍逐步确认 */
+  wizFromLink: boolean = false;
+  private linkStart: LinkStart | null = null;
+  /** 命令在途时显示的一句说明（配合转圈）；空串 = 不显示 */
+  busyNote: string = '';
 
   // 本机身份（向导第 4 步与确认身份共用）
   idView: IdentityView = new IdentityView();
@@ -201,22 +226,18 @@ export class SyncUiState {
   idGroupPick: number = 0;
   idErr: string = '';
 
-  // 改号
-  renameId: string = '';
-  renameName: string = '';
-  renameErr: string = '';
+  // 点开对话框改的单个值（显示名称、设备号、新建组、重命名组）；null = 没开
+  fieldEdit: EditField | null = null;
+  fieldText: string = '';
+  fieldErr: string = '';
 
-  // 换组：0 加入已有组 / 1 新建独立组 / 2 重命名本组
-  groupMode: number = 0;
-  groupChoices: SyncPair<string, string>[] = [];
-  groupPick: number = 0;
-  /** 加入时：0 用组内设置替换本机 / 1 用本机设置替换组内 */
-  groupMine: number = 0;
-  groupNewName: string = '';
-  groupRename: string = '';
-  groupErr: string = '';
+  // 加入其他组：选中的组 (组号, 名称)；null = 没弹框
+  joinPick: SyncPair<string, string> | null = null;
+  /** true 用组内设置替换本机，false 用本机设置替换组内 */
+  joinTheirs: boolean = true;
+  joinErr: string = '';
 
-  // 官方同步登录（向导登录步、导入官方账号的配置文本共用）
+  // 官方同步登录（向导登录步）
   loginPhase: LoginPhase = LoginPhase.IDLE;
   /** `app`（回跳）或 `device`（验证码） */
   loginMethod: string = '';
@@ -233,8 +254,6 @@ export class SyncUiState {
   private loginAccount: string = '';
   /** 重新登录而总开关是关的：登录后只写回账号，不重开同步 */
   private reloginKeepOff: boolean = false;
-  /** 这次登录属于导入配置文本：成功后接着导入，不存设置 */
-  private linkMode: boolean = false;
   /** 每收到一次 `login_start` 回执加一：回执之前开始读的状态快照里的登录进度是上一次的，不看 */
   private loginEpoch: number = 0;
   /** 本次登录的编号（`login_start` 回执的 `id`）：只认同编号的登录状态 */
@@ -249,7 +268,15 @@ export class SyncUiState {
   /** 本界面状态在回跳门禁里的编号 */
   readonly gateOwner: number;
 
-  constructor(api: SyncCaller, nav: SyncNavPort, platform: SyncPlatform) {
+  /** 设备互联组 */
+  readonly clip: ClipUiState;
+  /** 同步密钥子页的更换状态 */
+  readonly key: KeyUiState;
+
+  constructor(api: SyncCaller, nav: SyncNavPort, platform: SyncPlatform, clip: ClipUiState = new ClipUiState(),
+    key: KeyUiState = new KeyUiState()) {
+    this.clip = clip;
+    this.key = key;
     this.api = api;
     this.nav = nav;
     this.platform = platform;
@@ -261,6 +288,8 @@ export class SyncUiState {
    * 上一个界面状态留下的应用内登录已没人接，取消并提示
    */
   attach(): void {
+    this.clip.bind(this, this.platform);
+    this.key.bind(this);
     if (OAuthCallback.gate.register(this.gateOwner)) {
       this.sendLoginCancel();
       this.showMessage('登录已中断，请重新登录', true);
@@ -271,6 +300,8 @@ export class SyncUiState {
   dispose(): void {
     this.disposed = true;
     this.stopPolling();
+    this.clip.dispose();
+    this.key.dispose();
     if (this.loginWaiting) {
       this.sendLoginCancel();
     }
@@ -311,6 +342,7 @@ export class SyncUiState {
       return;
     }
     this.polling = true;
+    this.clip.refreshPlatform();
     this.platform.localSizes().then((s: LocalSizes): void => {
       this.localSizes = s;
     }).catch((): void => {});
@@ -442,14 +474,16 @@ export class SyncUiState {
 
   /** 依次执行，遇错即停；结果交给 done，之后兜底刷新。返回是否发出（忙时不发） */
   private run(steps: SyncStep[], done: (r: StepsResult) => void, refresh: boolean = true,
-    yieldsKey: boolean = false): boolean {
+    yieldsKey: boolean = false, note: string = ''): boolean {
     if (this.busy) {
       return false;
     }
     this.busy = true;
+    this.busyNote = note;
     this.keyPending = yieldsKey;
     executeSteps(this.api, steps).then((r: StepsResult): void => {
       this.busy = false;
+      this.busyNote = '';
       this.keyPending = false;
       done(r);
       if (refresh) {
@@ -457,6 +491,57 @@ export class SyncUiState {
       }
     });
     return true;
+  }
+
+  /** 设备互联与密钥页用的执行入口：占 busy、遇错即停；失败原因原样给出（那边自己翻成可操作的话） */
+  runSteps(steps: SyncStep[], done: ReplyDone): void {
+    this.run(steps, (r: StepsResult): void => {
+      if (r.ok) {
+        done(r.replies, null);
+      } else {
+        done(null, r.error);
+      }
+    });
+  }
+
+  /** 不占 busy 的单条命令（读附近设备、重读密钥）；界面作废后不再回调 */
+  quietCommand(op: string, done: OneDone): void {
+    this.detachedCommand(op, (reply: string | null, error: string | null): void => {
+      if (!this.disposed) {
+        done(reply, error);
+      }
+    });
+  }
+
+  /** 同上，但离开同步页后回执照样回来：配对窗口靠它收尾 */
+  detachedCommand(op: string, done: OneDone): void {
+    executeSteps(this.api, [new CommandStep(op)]).then((r: StepsResult): void => {
+      if (r.ok) {
+        done(r.replies[0], null);
+      } else {
+        done(null, r.error);
+      }
+    });
+  }
+
+  clipSaved(c: SyncClip): void {
+    this.saved = this.saved.copy({ clip: c });
+  }
+
+  say(text: string, error: boolean): void {
+    this.showMessage(text, error);
+  }
+
+  confirm(title: string, text: string, confirmText: string, danger: boolean, onConfirm: () => void,
+    onDismiss: () => void): void {
+    this.platform.confirm(title, text, confirmText, danger, onConfirm, onDismiss);
+  }
+
+  /** 危险操作的确认框：忙时不弹，取消什么都不做 */
+  private askDanger(title: string, text: string, confirmText: string, onConfirm: () => void): void {
+    if (!this.busy) {
+      this.confirm(title, text, confirmText, true, onConfirm, (): void => {});
+    }
   }
 
   /** 简单命令：成功 / 失败各给一句提示 */
@@ -509,7 +594,19 @@ export class SyncUiState {
     });
   }
 
+  openInterval(): void {
+    if (!this.busy) {
+      this.intervalEditing = true;
+    }
+  }
+
+  closeInterval(): void {
+    this.intervalEditing = false;
+  }
+
+  /** 间隔对话框「保存」：钳到范围内，没变只关框 */
   saveInterval(text: string): void {
+    this.intervalEditing = false;
     const f = intervalChange(this.saved, clampInterval(text));
     if (f === null) {
       return;
@@ -545,6 +642,14 @@ export class SyncUiState {
     this.open(SyncFlow.USAGE);
   }
 
+  /** 清除已移除设备的数据页「清除」：再确认一次 */
+  askPurge(): void {
+    const n = this.status.removedWithData.length;
+    if (n > 0) {
+      this.askDanger(SyncFlow.PURGE.title, purgeConfirmText(n), '清除', (): void => this.confirmPurge());
+    }
+  }
+
   confirmPurge(): void {
     const devs = this.status.removedWithData;
     if (devs.length === 0) {
@@ -563,8 +668,19 @@ export class SyncUiState {
     });
   }
 
+  /** 状态卡「确认删除…」 */
+  askMassDelete(): void {
+    this.askDanger('确认删除并同步', MASS_DELETE_WARN, '删除并同步', (): void => this.confirmMassDelete());
+  }
+
   confirmMassDelete(): void {
     this.runSimple('确认删除', [new CommandStep('confirm_mass_delete')], '已确认，将把这些删除同步到所有设备');
+  }
+
+  /** 设备列表里的「移除」 */
+  askRemoveDevice(id: string): void {
+    this.askDanger('移除设备', '移除「' + this.deviceTitle(id) + '」。' + REMOVE_DEVICE_WARN, '移除',
+      (): void => this.removeDevice(id));
   }
 
   /** 移除按钮在设备区，页内提示在状态卡下面可能看不到：成功用 Toast */
@@ -591,9 +707,11 @@ export class SyncUiState {
     return this.newKey.length > 0 && !this.keyAck;
   }
 
-  private clearSecrets(): void {
+  private clearSecrets(keepKey: boolean = false): void {
     this.secret = '';
-    this.importKey = '';
+    if (!keepKey) {
+      this.importKey = '';
+    }
     this.linkText = '';
     this.linkPass = '';
   }
@@ -603,17 +721,13 @@ export class SyncUiState {
     this.keyAck = false;
   }
 
-  /** 子页现在关不得：导入、生成密钥在途，新密钥没确认保存，重置在途（新密钥还没回来，回来没处显示） */
+  /** 子页现在关不得：生成密钥在途，新密钥没确认保存，重置在途（新密钥还没回来，回来没处显示） */
   get closeBlocked(): boolean {
-    return this.importing || this.keyPending || this.keyUnacked() || (this.flow === SyncFlow.RESET && this.busy);
+    return this.keyPending || this.keyUnacked() || (this.flow === SyncFlow.RESET && this.busy);
   }
 
-  /** 关子页（取消、完成）回主页面；关不得时说明原因 */
+  /** 关子页（取消、完成）回上一层；关不得时说明原因 */
   closeFlow(): void {
-    if (this.importing) {
-      this.showMessage('正在导入配置文本，请稍候');
-      return;
-    }
     if (this.keyPending) {
       this.showMessage('正在生成同步密钥，请稍候');
       return;
@@ -628,26 +742,77 @@ export class SyncUiState {
     this.up();
   }
 
-  /** 回主页面：先做离开子页的收尾（同安卓 go() 里的 onRoute），再出栈 */
+  /** 回上一层：二级子页回上级，一级子页回主页面 */
   private up(): void {
     if (this.activeFlow !== null) {
-      this.flowLeft();
-      this.activeFlow = null;
+      this.navigate(this.activeFlow.parent);
     }
-    this.nav.pop();
   }
 
-  /** 子页组件消失（系统返回手势、标题栏返回）：还记着它就补做离开的收尾 */
-  flowLeftBy(f: SyncFlow): void {
-    if (this.activeFlow === f) {
+  /** 到某个子页（null = 主页面）：先切当前子页并做离开的收尾，再动路由 */
+  private navigate(target: SyncFlow | null): void {
+    const from = flowPath(this.activeFlow);
+    const to = flowPath(target);
+    let same = 0;
+    while (same < from.length && same < to.length && from[same] === to[same]) {
+      same++;
+    }
+    this.setFlow(target);
+    let depth = from.length;
+    // 两边都有剩余的层时留一层来替换
+    const keep = same < to.length && depth > same ? same + 1 : same;
+    while (depth > keep) {
+      this.nav.pop();
+      depth--;
+    }
+    for (let i = same; i < to.length; i++) {
+      if (i < depth) {
+        this.nav.replace(to[i]);
+      } else {
+        this.nav.push(to[i]);
+      }
+    }
+  }
+
+  private setFlow(next: SyncFlow | null): void {
+    const old = this.activeFlow;
+    if (old === next) {
+      return;
+    }
+    if (old !== null) {
       this.flowLeft();
-      this.activeFlow = null;
+    }
+    this.activeFlow = next;
+    // 配对页的查找与发码窗口跟着子页起停
+    this.clip.onFlow(old, next);
+  }
+
+  /**
+   * 子页不是经本类打开的（从通知直达、恢复）：能接上就把它记为当前子页，返回是否接上。
+   * 只有互传记录没有草稿、可以直接进；其余子页由界面退回主页面
+   */
+  adoptFlow(f: SyncFlow): boolean {
+    if (this.activeFlow !== f && f === SyncFlow.TRANSFER) {
+      this.setFlow(f);
+    }
+    return this.activeFlow === f;
+  }
+
+  /** 子页组件消失（系统返回手势、标题栏返回）：还记着它就补做离开的收尾，回到它的上级 */
+  flowLeftBy(f: SyncFlow): void {
+    const cur = this.activeFlow;
+    if (cur === f) {
+      this.setFlow(f.parent);
+    } else if (cur !== null && cur.parent === f) {
+      this.setFlow(null);
     }
   }
 
   /** 离开了某个子页：已完成的步骤不回滚，输入的机密与读到的密钥清掉 */
   private flowLeft(): void {
     this.message = null;
+    this.wizFromLink = false;
+    this.linkStart = null;
     this.cancelLogin();
     this.clearSecrets();
     this.clearNewKey();
@@ -657,28 +822,27 @@ export class SyncUiState {
     this.exportErr = '';
     this.exportedKey = '';
     this.resetTyped = '';
+    this.resetKey = '';
+    this.fieldEdit = null;
+    this.joinPick = null;
+    this.key.reset();
     this.resetStorageForm();
   }
 
   private open(f: SyncFlow): void {
     this.message = null;
-    const from = this.activeFlow;
-    if (from === f) {
-      return;
-    }
-    if (from !== null) {
-      this.flowLeft();
-    }
-    this.activeFlow = f;
-    if (from === null) {
-      this.nav.push(f);
-    } else {
-      this.nav.replace(f);
-    }
+    this.navigate(f);
+  }
+
+  /** 设备配对、互传记录、设备列表、同步组这类不需要准备草稿的子页 */
+  openSub(f: SyncFlow): void {
+    this.open(f);
   }
 
   /** 开始配置 / 重新配置：同一个向导，表单预填已保存的存储 */
   openWizard(): void {
+    this.wizFromLink = false;
+    this.linkStart = null;
     this.resetStorageForm();
     this.clearSecrets();
     this.clearNewKey();
@@ -689,6 +853,7 @@ export class SyncUiState {
     this.wizSentForm = null;
     this.wizSentSecretStep = null;
     this.wizRemoteInit = false;
+    this.wizOwnKey = false;
     this.wizContentThen = null;
     this.wizContentFirst = false;
     this.wizContent = this.saved.content;
@@ -722,31 +887,120 @@ export class SyncUiState {
     this.loadIdentity();
   }
 
-  openRename(): void {
-    this.renameId = this.status.device;
-    this.renameName = this.saved.deviceName;
-    this.renameErr = '';
-    this.open(SyncFlow.RENAME);
+  /** 打开改值对话框（显示名称、设备号、新建组、重命名组） */
+  openField(f: EditField): void {
+    if (this.busy) {
+      return;
+    }
+    this.fieldText = fieldInitial(f, this.status.device, this.saved, this.status.groupName);
+    this.fieldErr = '';
+    this.fieldEdit = f;
   }
 
-  /** 列出同类设备所在的其他组；没有可加入的就默认「新建独立组」 */
-  openGroup(): void {
-    this.groupChoices = joinableGroups(this.status.group, this.devices)
-      .map((g: SyncGroup): SyncPair<string, string> => new SyncPair<string, string>(g.id,
-        g.name + ' · ' + g.devices.length + ' 台'));
-    this.groupMode = this.groupChoices.length === 0 ? 1 : 0;
-    this.groupPick = 0;
-    this.groupMine = 0;
-    this.groupNewName = '';
-    this.groupRename = this.status.groupName;
-    this.groupErr = '';
-    this.open(SyncFlow.GROUP);
+  editFieldText(t: string): void {
+    this.fieldText = t;
+    this.fieldErr = '';
+  }
+
+  closeField(): void {
+    this.fieldEdit = null;
+    this.fieldErr = '';
+  }
+
+  /** 对话框「确定」：校验不过在框内说；没变直接关；成功关框并提示，失败原因留在框内 */
+  submitField(): void {
+    const f = this.fieldEdit;
+    if (f === null || this.busy) {
+      return;
+    }
+    const p: SyncPlan = fieldPlan(f, this.fieldText, this.status.device, this.saved, this.status.groupName);
+    if (p instanceof PlanInvalid) {
+      this.fieldErr = (p as PlanInvalid).reason;
+      return;
+    }
+    const steps = (p as PlanRun).steps;
+    if (steps.length === 0) {
+      this.closeField();
+      return;
+    }
+    this.fieldErr = '';
+    this.run(steps, (r: StepsResult): void => {
+      if (r.ok) {
+        if (this.fieldEdit === f) {
+          this.closeField();
+        }
+        this.toast('已保存');
+        return;
+      }
+      const t = failureText(f.action, r.error).first;
+      if (this.fieldEdit === f) {
+        this.fieldErr = t;
+      } else {
+        this.showMessage(t, true);
+      }
+    });
+  }
+
+  /** 加入其他组页点了某个组：弹框选以哪边设置为准 */
+  openJoin(id: string, name: string): void {
+    if (this.busy) {
+      return;
+    }
+    this.joinTheirs = true;
+    this.joinErr = '';
+    this.joinPick = new SyncPair<string, string>(id, name);
+  }
+
+  closeJoin(): void {
+    this.joinPick = null;
+  }
+
+  /** 加入选中的组；成功回主页面 */
+  join(): void {
+    const pick = this.joinPick;
+    if (pick === null || this.busy) {
+      return;
+    }
+    this.joinErr = '';
+    this.run(groupChangeCommands(new GroupJoin(pick.first, this.joinTheirs)), (r: StepsResult): void => {
+      if (r.ok) {
+        this.joinPick = null;
+        if (this.flow === SyncFlow.GROUP_JOIN || this.flow === SyncFlow.GROUP) {
+          this.navigate(null);
+        }
+        this.toast('已加入');
+        return;
+      }
+      const t = failureText('加入同步组', r.error).first;
+      if (this.joinPick !== null) {
+        this.joinErr = t;
+      } else {
+        this.showMessage(t, true);
+      }
+    });
+  }
+
+  /** 更换 / 生成密钥后重读，页面上的显示跟着变 */
+  reloadKey(): void {
+    this.exportedKey = '';
+    this.quietCommand('export_key', (reply: string | null): void => {
+      const key = reply !== null ? keyFromReply(reply) : null;
+      // 等回执期间离开了密钥页：不留在内存里
+      if (this.flow === SyncFlow.KEY_VIEW && key !== null) {
+        this.exportedKey = key;
+      }
+    });
   }
 
   /** 先进页（显示「正在读取…」），密钥回来再填进去；失败就退回 */
   openKeyView(): void {
     this.exportedKey = '';
+    this.key.reset();
     this.open(SyncFlow.KEY_VIEW);
+    // 还没有密钥（只用设备互联）时没有可读的
+    if (this.status.keyState === KeyState.NONE) {
+      return;
+    }
     this.run([new CommandStep('export_key')], (r: StepsResult): void => {
       if (this.flow !== SyncFlow.KEY_VIEW) {
         return;
@@ -764,17 +1018,30 @@ export class SyncUiState {
     }, false);
   }
 
-  openReset(): void {
-    this.resetTyped = '';
+  /** 重置远端；prefillKey 是从密钥页带来的指定密钥（先进页再填，见文件头） */
+  openReset(prefillKey: string = ''): void {
     this.clearNewKey();
     this.open(SyncFlow.RESET);
+    this.resetTyped = '';
+    this.resetKey = prefillKey;
+  }
+
+  /** 重置页主按钮：再确认一次 */
+  askReset(): void {
+    if (resetReady(this.resetTyped, this.resetKey, this.busy)) {
+      this.askDanger(SyncFlow.RESET.title, RESET_CONFIRM_TEXT, '重置', (): void => this.confirmReset());
+    }
   }
 
   confirmReset(): void {
-    if (!resetWordOk(this.resetTyped)) {
+    if (!resetReady(this.resetTyped, this.resetKey, this.busy)) {
       return;
     }
-    this.run([new CommandStep('reset_remote', resetArgs())], (r: StepsResult): void => {
+    const chosen: KeyCheck = resetKeyCheck(this.resetKey);
+    if (!(chosen instanceof CheckOk)) {
+      return;
+    }
+    this.run([new CommandStep('reset_remote', resetArgs((chosen as CheckOk).key))], (r: StepsResult): void => {
       if (!r.ok) {
         if (this.flow === SyncFlow.RESET) {
           this.failed('重置远端', r.error);
@@ -792,7 +1059,7 @@ export class SyncUiState {
         }
         this.toast('远端已重置，将以本机数据为准重新上传');
       }
-    });
+    }, true, false, BUSY_RESET);
   }
 
   copyKey(key: string): void {
@@ -828,6 +1095,11 @@ export class SyncUiState {
   }
 
   // ── 清除同步配置 ──
+
+  /** 「清除同步配置…」 */
+  askClear(): void {
+    this.askDanger('清除同步配置', CLEAR_WHAT + '\n\n' + CLEAR_KEEP, '清除', (): void => this.clearConfig());
+  }
 
   /** 清掉本机同步配置回到未配置；不动词库、学习数据与远端。核心最长阻塞 60 秒 */
   clearConfig(): void {
@@ -872,7 +1144,7 @@ export class SyncUiState {
     return this.linkNeedPass || linkNeedsPassphrase(this.linkText);
   }
 
-  /** 「导入」：先 inspect_link 只解析不连接；要口令就显示口令框，解析成功弹确认框（显示存储与账号） */
+  /** 「下一步」：inspect_link（带 reveal）只解析不连接；要口令就显示口令框，解析成功弹确认框，确认后进向导 */
   inspectLink(): void {
     if (this.busy) {
       return;
@@ -906,16 +1178,13 @@ export class SyncUiState {
       } else {
         this.linkErr = (v as LinkInspectBad).message;
       }
-    }, false);
+    }, false, false, BUSY_INSPECT);
   }
 
-  /** 解析成功：弹确认框显示存储与账号（安卓 LinkImportFlow 里的 ConfirmDialog） */
+  /** 解析成功：弹确认框显示存储与账号 */
   private showLinkPreview(p: LinkInspectOk): void {
     this.linkPreview = p;
-    const configured = this.mode === PageMode.CONFIGURED;
-    const official = p.backendKind === BackendKind.OFFICIAL;
-    const label = official ? '登录并导入' : configured ? '替换并导入' : '导入';
-    this.platform.confirm('导入这个存储？', importConfirmText(p, configured), label,
+    this.confirm('使用这个存储？', importConfirmText(p, this.mode === PageMode.CONFIGURED), '下一步', false,
       (): void => this.importLink(), (): void => this.dismissLinkPreview());
   }
 
@@ -924,140 +1193,19 @@ export class SyncUiState {
     this.linkPreview = null;
   }
 
-  /** 确认导入：官方账号的配置文本先登录这个账号（见 bindLogin），其余直接导入 */
+  /** 确认存储位置后进向导：存储、密码、同步密钥按配置文本预填，之后每步照常可见可改 */
   importLink(): void {
     const p = this.linkPreview;
     if (p === null || this.busy) {
       return;
     }
-    this.linkPreview = null;
-    this.linkErr = '';
-    if (p.backendKind === BackendKind.OFFICIAL) {
-      this.resetLogin();
-      this.linkMode = true;
-      const id = p.accountId.trim();
-      this.loginExpect = id.length > 0 ? id : null;
-      this.startLogin('app');
-    } else {
-      this.sendImportLink();
-    }
-  }
-
-  /** 导入（可能较久）：期间不能关流程；结果未知时提示刷新，不算失败。要确认身份就接着打开确认身份 */
-  private sendImportLink(): void {
-    if (this.busy) {
-      return;
-    }
-    this.linkErr = '';
-    this.importing = true;
-    const pass = this.linkPassVisible ? this.linkPass : '';
-    this.run(importLinkSteps(this.linkText, pass), (r: StepsResult): void => {
-      this.importing = false;
-      if (this.flow !== SyncFlow.LINK_IMPORT) {
-        return;
-      }
-      if (r.ok) {
-        const st = parseStatus(r.replies[r.replies.length - 1]);
-        this.status = st;
-        if (st.needsIdentity) {
-          this.openIdentity();
-        } else {
-          this.up();
-          this.toast('已导入配置文本，同步会在后台开始');
-        }
-      } else {
-        const f = importLinkFailure(r.error);
-        if (f.second) {
-          this.showMessage(f.first);
-        } else {
-          this.linkErr = f.first;
-        }
-      }
-    });
-  }
-
-  // ── 改号与换组 ──
-
-  saveRename(): void {
-    if (this.busy) {
-      return;
-    }
-    if (this.status.device.length === 0) {
-      this.renameErr = '还没读到本机设备号，请稍后再试';
-      return;
-    }
-    const p = renameSteps(this.status.device, this.renameId, this.saved, this.renameName);
-    if (p instanceof PlanInvalid) {
-      this.renameErr = (p as PlanInvalid).reason;
-      return;
-    }
-    const steps = (p as PlanRun).steps;
-    if (steps.length === 0) {
-      this.up();
-      return;
-    }
-    this.renameErr = '';
-    this.run(steps, (r: StepsResult): void => {
-      if (r.ok) {
-        if (this.flow === SyncFlow.RENAME) {
-          this.up();
-        }
-        this.toast('修改设备信息成功');
-      } else {
-        const t = failureText('修改设备信息', renameFailure(r.at, r.error)).first;
-        if (this.flow === SyncFlow.RENAME) {
-          this.renameErr = t;
-        } else {
-          this.showMessage(t, true);
-        }
-      }
-    });
-  }
-
-  private groupChange(): SyncPair<GroupChange | null, string | null> {
-    if (this.groupMode === 0) {
-      if (this.groupPick >= 0 && this.groupPick < this.groupChoices.length) {
-        return new SyncPair<GroupChange | null, string | null>(
-          new GroupJoin(this.groupChoices[this.groupPick].first, this.groupMine === 0), null);
-      }
-      return new SyncPair<GroupChange | null, string | null>(null, '没有可加入的组');
-    }
-    if (this.groupMode === 1) {
-      const c = checkGroupName(this.groupNewName, false);
-      return new SyncPair<GroupChange | null, string | null>(c.second === null ? new GroupNewGroup(c.first) : null,
-        c.second);
-    }
-    const c = checkGroupName(this.groupRename, true);
-    return new SyncPair<GroupChange | null, string | null>(c.second === null ? new GroupRename(c.first) : null,
-      c.second);
-  }
-
-  saveGroup(): void {
-    if (this.busy) {
-      return;
-    }
-    const gc = this.groupChange();
-    const change = gc.first;
-    if (change === null) {
-      this.groupErr = gc.second ?? '';
-      return;
-    }
-    this.groupErr = '';
-    this.run(groupChangeCommands(change), (r: StepsResult): void => {
-      if (r.ok) {
-        if (this.flow === SyncFlow.GROUP) {
-          this.up();
-        }
-        this.toast('修改同步组成功');
-      } else {
-        const t = failureText('修改同步组', r.error).first;
-        if (this.flow === SyncFlow.GROUP) {
-          this.groupErr = t;
-        } else {
-          this.showMessage(t, true);
-        }
-      }
-    });
+    const start = linkStart(p, this.saved);
+    this.openWizard();
+    this.linkStart = start;
+    this.wizFromLink = true;
+    this.edit = start.form;
+    this.secret = start.secret;
+    this.importKey = start.key;
   }
 
   // ── 向导 ──
@@ -1108,8 +1256,11 @@ export class SyncUiState {
     if (form.kind === BackendKind.OFFICIAL) {
       this.wizSentForm = form;
       this.wizSentSecretStep = null;
-      this.clearSecrets();
+      this.clearSecrets(this.wizFromLink);
       this.go(nextStep(WizStep.STORAGE, false, 'official', false), WizStep.STORAGE, '');
+      if (this.wizFromLink) {
+        this.loginExpect = this.linkStart !== null ? this.linkStart.expectAccount : null;
+      }
       this.startLogin('app');
       return;
     }
@@ -1117,7 +1268,7 @@ export class SyncUiState {
     const steps = wizardTestSteps(form, s);
     this.wizSentForm = form;
     this.wizSentSecretStep = s.length > 0 ? 1 : null;
-    this.clearSecrets();
+    this.clearSecrets(this.wizFromLink);
     this.wizTestOk = false;
     this.wizTestText = '';
     this.go(WizStep.TEST, WizStep.STORAGE, '');
@@ -1141,7 +1292,7 @@ export class SyncUiState {
       } else {
         this.wizErr = keyErrorText('保存同步内容', r.error);
       }
-    });
+    }, true, false, BUSY_CONTENT);
   }
 
   private wizardKeyNext(): void {
@@ -1152,7 +1303,8 @@ export class SyncUiState {
       }
       return;
     }
-    const p = wizardKeySteps(this.wizRemoteInit, this.importKey);
+    const p = wizardKeySteps(this.wizRemoteInit, this.importKey,
+      useOwnKey(this.wizOwnKey, this.wizFromLink, this.importKey));
     if (p instanceof PlanInvalid) {
       this.wizErr = (p as PlanInvalid).reason;
       return;
@@ -1216,7 +1368,16 @@ export class SyncUiState {
       this.loginExpect = null;
       this.reloginKeepOff = false;
     }
-    this.importKey = '';
+    if (this.wizFromLink) {
+      // 回到存储步：配置文本里的密码与密钥仍在，可再改
+      const st = this.linkStart;
+      if (st !== null) {
+        this.secret = this.secret.length > 0 ? this.secret : st.secret;
+        this.importKey = this.importKey.length > 0 ? this.importKey : st.key;
+      }
+    } else {
+      this.importKey = '';
+    }
     this.go(back, this.wizStep, '');
   }
 
@@ -1260,7 +1421,7 @@ export class SyncUiState {
         this.wizCanRetry = canRetryTest(this.wizSentSecretStep, r.at);
         this.wizErr = keyErrorText('测试连接', r.error);
       }
-    });
+    }, true, false, BUSY_CONNECT);
   }
 
   private runWizardCreate(steps: SyncStep[]): void {
@@ -1279,7 +1440,7 @@ export class SyncUiState {
       } else {
         this.createFailed(r.error);
       }
-    }, true, true);
+    }, true, true, BUSY_CREATE);
   }
 
   private runWizardImport(steps: SyncStep[]): void {
@@ -1297,7 +1458,7 @@ export class SyncUiState {
       } else {
         this.wizErr = keyErrorText('加入同步库', r.error);
       }
-    });
+    }, true, false, BUSY_JOIN);
   }
 
   /**
@@ -1334,9 +1495,19 @@ export class SyncUiState {
     }, true, true);
   }
 
+  /** 向导建库步「使用已有密钥」开关 */
+  setOwnKey(on: boolean): void {
+    this.wizOwnKey = on;
+    this.importKey = '';
+    this.wizErr = '';
+  }
+
   /** 切到粘贴（join）或生成形态，并说明原因；粘贴框清空 */
   private keyForm(join: boolean, why: string): void {
-    this.importKey = '';
+    // 配置文本带来的密钥在改成生成形态时留着：就用它建库
+    if (join || !this.wizFromLink) {
+      this.importKey = '';
+    }
     this.wizRemoteInit = join;
     this.wizErr = why;
   }
@@ -1363,17 +1534,11 @@ export class SyncUiState {
     this.loginAccountId = null;
     this.loginAccount = '';
     this.reloginKeepOff = false;
-    this.linkMode = false;
   }
 
   /** `login_start` 在途或等授权 */
   get loginWaiting(): boolean {
     return this.loginPhase === LoginPhase.STARTING || this.loginPhase === LoginPhase.WAITING;
-  }
-
-  /** 导入流程里正在走登录 */
-  get linkLoggingIn(): boolean {
-    return this.linkMode && this.loginPhase !== LoginPhase.IDLE;
   }
 
   /** 登录告一段落：之后来的回跳不再转交 */
@@ -1495,7 +1660,7 @@ export class SyncUiState {
 
   /** 状态里的登录进度：只看本流程发起、回执已到的这次登录 */
   private onLoginStatus(l: SyncLogin | null): void {
-    if (l === null || this.flow !== (this.linkMode ? SyncFlow.LINK_IMPORT : SyncFlow.WIZARD)) {
+    if (l === null || this.flow !== SyncFlow.WIZARD) {
       return;
     }
     if (this.loginPhase === LoginPhase.WAITING && l.id === this.loginId && l.state === 'waiting' &&
@@ -1513,7 +1678,7 @@ export class SyncUiState {
     } else if (e instanceof LoginEventFailed) {
       const err = (e as LoginEventFailed).error;
       this.loginErr = err;
-      this.loginHint = loginErrorHint(this.saved, err, this.linkMode);
+      this.loginHint = loginErrorHint(this.saved, err, this.wizFromLink);
       this.settleLogin(LoginPhase.FAILED);
     } else if (e.kind === 'expired') {
       this.sendLoginCancel();
@@ -1523,7 +1688,7 @@ export class SyncUiState {
     }
   }
 
-  /** 登录成功之后：导入流程接着导入配置文本；向导存设置（切到这个账号）并测试连接，之后同测试连接通过 */
+  /** 登录成功之后：向导存设置（切到这个账号）并测试连接，之后同测试连接通过 */
   private bindLogin(): void {
     const id = this.loginAccountId;
     if (id === null) {
@@ -1532,14 +1697,9 @@ export class SyncUiState {
     const account = this.loginAccount;
     this.loginErr = '';
     this.loginHint = '';
-    if (this.linkMode) {
-      this.settleLogin(LoginPhase.IDLE);
-      this.sendImportLink();
-      return;
-    }
     this.settleLogin(LoginPhase.BINDING);
     const keepOff = this.reloginKeepOff;
-    const relogin = this.loginExpect !== null;
+    const relogin = this.loginExpect !== null && !this.wizFromLink;
     const form = this.wizSentForm ?? this.saved;
     // 总开关关着时只写回设置；run 结束后的兜底刷新会重读设置与状态
     this.run(bindSteps(form, id, account, keepOff), (r: StepsResult): void => {
@@ -1558,7 +1718,7 @@ export class SyncUiState {
         this.loginErr = keyErrorText('测试连接', r.error);
         this.settleLogin(LoginPhase.FAILED);
       }
-    });
+    }, true, false, BUSY_CONNECT);
   }
 
   /**
@@ -1638,31 +1798,7 @@ export class SyncUiState {
       } else {
         this.idErr = keyErrorText('确认身份', r.error);
       }
-    });
-  }
-
-  // ── 界面用的小判据 ──
-
-  /** 清除已移除设备的数据：主页面那一行的标题（空 = 不显示） */
-  purgeLine(): string {
-    return purgeSummary(this.status.removedWithData);
-  }
-
-  /** 向导主按钮可点 */
-  wizPrimaryEnabled(): boolean {
-    switch (this.wizStep) {
-      case WizStep.TEST:
-        return this.wizTestOk;
-      case WizStep.LOGIN:
-        return false;
-      // 远端为空：用正文的「生成同步密钥」，生成后勾了「我已保存」才能下一步
-      case WizStep.KEY:
-        return this.wizRemoteInit || (this.newKey.length > 0 && this.keyAck);
-      case WizStep.IDENTITY:
-        return this.idLoaded;
-      default:
-        return true;
-    }
+    }, true, false, BUSY_IDENTITY);
   }
 
   devicesToday(): LocalDate {
@@ -1683,19 +1819,3 @@ class UrlArgs {
 function callbackDeliveryOf(url: string): Delivery | null {
   return callbackDelivery(url, (): Delivery => OAuthCallback.gate.take());
 }
-
-/** 向导主按钮的文字 */
-export function wizPrimary(step: WizStep): string {
-  if (step === WizStep.IDENTITY) {
-    return '确定';
-  }
-  if (step === WizStep.DONE) {
-    return '完成';
-  }
-  return '下一步';
-}
-
-/** 向导开头的说明：首次配置与重新配置是同一个向导 */
-export const WIZARD_LEAD_FIRST = '按 5 步完成配置：连接存储、测试连接、选择同步内容、设置同步密钥、确认本机身份。';
-export const WIZARD_LEAD_RECONFIGURE =
-  '重新走一遍配置，用来修改存储地址、账号密码或换到另一个存储。表单已填入当前存储，密码留空则沿用；点「下一步」即保存存储设置。';

@@ -140,7 +140,8 @@ describe('SettingsValues', () => {
   // 安卓专有的设置（振动原语 / 调幅等马达调校、导航条避让）鸿蒙没有对应能力，清单共用但这边不显示
   it('androidOnlyItemsHiddenOnHarmony', () => {
     const { v } = make(null);
-    for (const key of ['ui.android.haptic_mode', 'ui.android.haptic_primitive', 'ui.android.nav_avoid']) {
+    for (const key of ['ui.android.haptic_mode', 'ui.android.haptic_primitive', 'ui.android.nav_avoid',
+      'input.association.model']) {
       expect(HARMONY_HIDDEN_KEYS.has(key), key).toBe(true);
       const it0 = kbItem(key, 'select', 'auto');
       expect(v.visible(it0, [it0]), key).toBe(false);

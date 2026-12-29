@@ -1136,6 +1136,7 @@ source "$ROOT/scripts/emu-cases/misc.sh"
 source "$ROOT/scripts/emu-cases/touch-proximity.sh"
 source "$ROOT/scripts/emu-cases/keyboard-notice.sh"
 source "$ROOT/scripts/emu-cases/ime-switch.sh"
+source "$ROOT/scripts/emu-cases/cursor-assoc.sh"
 
 # ── 收尾（[14] 放最后）──
 section "[14] 跑完不改变活跃方案"

@@ -8,6 +8,7 @@ import { BusinessError, commonEventManager } from '@kit.BasicServicesKit';
 import { inputMethod } from '@kit.IMEKit';
 import { common } from '@kit.AbilityKit';
 import { util } from '@kit.ArkTS';
+import { fileIo as fs } from '@kit.CoreFileKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import {
   ERR_NOT_RUNNING, ERR_TIMEOUT, EVENT_REQUEST, EVENT_RESPONSE, MSG_NOT_RUNNING, PUBLISH_TIMEOUT_MS, RPC_BUNDLE, RpcClientCore, RpcError,
@@ -368,10 +369,60 @@ export class RpcClient implements RpcCaller {
     }
     return off === st.size ? out : out.subarray(0, off);
   }
+
+  /**
+   * 把描述符里的 size 字节分段传到输入法沙箱（互传文件可到 2 GB，不整个读进内存）。
+   * onProgress 返回 false 即放弃，回 false；读到的比 size 少时按读到的为准
+   */
+  async uploadFd(fd: number, size: number, root: string, path: string,
+    onProgress: (done: number) => boolean): Promise<boolean> {
+    const buf = new ArrayBuffer(BLOB_CHUNK_BYTES);
+    let off = 0;
+    do {
+      const n = await fs.read(fd, buf, { offset: off, length: Math.min(BLOB_CHUNK_BYTES, Math.max(size - off, 0)) });
+      const b64 = await this.b64.encodeToString(new Uint8Array(buf, 0, n));
+      await this.call(M_FILE_WRITE_BYTES, JSON.stringify(new WriteBytesArgs(root, path, b64, off > 0)));
+      off += n;
+      if (!onProgress(off)) {
+        return false;
+      }
+      if (n === 0) {
+        break;
+      }
+    } while (off < size);
+    return true;
+  }
+
+  /** 把输入法沙箱里的文件分段写进描述符；写不全时 reject */
+  async downloadFd(root: string, path: string, fd: number, onProgress: (done: number, total: number) => void): Promise<void> {
+    const st = await this.stat(root, path);
+    if (!st.exists || st.dir) {
+      throw new RpcError('not_found', '文件已不在');
+    }
+    let off = 0;
+    while (off < st.size) {
+      const t = await this.call(M_FILE_READ_BYTES,
+        JSON.stringify(new ReadBytesArgs(root, path, off, BLOB_CHUNK_BYTES)));
+      const part = await this.b64.decode(JSON.parse(t) as string);
+      if (part.length === 0) {
+        throw new RpcError('failed', '文件没读完整');
+      }
+      await fs.write(fd, part.buffer.slice(part.byteOffset, part.byteOffset + part.byteLength), { offset: off });
+      off += part.length;
+      onProgress(off, st.size);
+    }
+  }
 }
 
 function timeoutFor(method: string): number {
   if (method.startsWith('core.') && SLOW_CORE_METHODS.indexOf(method.substring(5)) >= 0) {
+    return SLOW_TIMEOUT_MS;
+  }
+  // 发送要等对方回执（最多约 8.5 秒）；导出是整份拷贝
+  if (method.startsWith('link.send')) {
+    return 20000;
+  }
+  if (method === 'link.export') {
     return SLOW_TIMEOUT_MS;
   }
   if (method === 'sync.command') {

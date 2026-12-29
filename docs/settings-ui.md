@@ -54,7 +54,8 @@
 |---|---|---|
 | `SlotKey.pageTop(page)` | 一级页、清单分组**之前** | schema（方案列表，占位）、stats（占位）、dict（占位）、about（关于） |
 | `SlotKey.pageBottom(page)` | 一级页、清单分组**之后** | schema（「高级」入口）、ui（皮肤与几何占位、长按候选提示）、keyboard（两个入口，占位）、advanced（恢复默认） |
-| `SlotKey.wholePage(page)` | 整页及其全部子路由都交给它 | sync（占位） |
+| `SlotKey.wholePage(page)` | 整页及其全部子路由都交给它 | sync（`SyncScreens.ets`；子页在 `SyncFlowScreens.ets`、`SyncClipCards.ets`、`TransferScreens.ets`） |
+| `SlotKey.pageBar(page)` | 该页各层底部固定的按钮栏，在滚动区之下 | sync（子页的「上一步 / 下一步」等；主页面不占位） |
 | `SlotKey.sectionBottom(page, section)` | 清单二级页的卡片之后、「更多设置」之前 | input/联想输入、input/快捷输入（入口占位）、input/Emoji/OpenCC、keyboard/键位 |
 | `SlotKey.subpage(page, sub)` | 代码画的二级页（名字须在 `RESERVED_SUBPAGES`） | dict 四页、keyboard/数字键盘符号、keyboard/自定义键位、about/隐私政策、about/检查更新、schema/高级（均为占位或本批实现） |
 | `registerSubPrefix(page, prefix, b)` | sub 以 prefix 开头的二级页及其详情层 | schema/`scheme:`（方案设置页，占位） |

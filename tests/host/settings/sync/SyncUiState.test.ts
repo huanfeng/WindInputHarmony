@@ -6,7 +6,7 @@ import {
   executeSteps, SyncCaller, SyncNavPort, SyncPlatform, SyncUiState,
 } from '../../../../entry/src/main/ets/settings/sync/SyncUiState';
 import {
-  BackendKind, CommandStep, LocalSizes, LoginPhase, PageMode, ReadStatusStep, SetSettingsStep, SyncFlow, WizStep,
+  BackendKind, CommandStep, EditField, groupChangeCommands, GroupJoin, LocalSizes, LoginPhase, PageMode, ReadStatusStep, SetSettingsStep, SyncFlow, WizStep,
 } from '../../../../entry/src/main/ets/settings/sync/SyncModel';
 import { Delivery, OAuthCallback } from '../../../../entry/src/main/ets/settings/sync/OAuthCallbackGate';
 
@@ -73,9 +73,21 @@ class FakePlatform implements SyncPlatform {
   nowMs(): number {
     return 1_700_000_000_000;
   }
-  confirms: Array<{ title: string; text: string; ok: string; yes: () => void; no: () => void }> = [];
-  confirm(title: string, text: string, ok: string, yes: () => void, no: () => void): void {
-    this.confirms.push({ title, text, ok, yes, no });
+  confirms: Array<{ title: string; text: string; ok: string; danger: boolean; yes: () => void; no: () => void }> = [];
+  confirm(title: string, text: string, ok: string, danger: boolean, yes: () => void, no: () => void): void {
+    this.confirms.push({ title, text, ok, danger, yes, no });
+  }
+  lan = true;
+  multicast = false;
+  canRead = true;
+  lanAvailable(): boolean {
+    return this.lan;
+  }
+  holdMulticast(on: boolean): void {
+    this.multicast = on;
+  }
+  canReadClipboard(): boolean {
+    return this.canRead;
   }
 }
 
@@ -234,29 +246,162 @@ describe('子页进出', () => {
     expect(ui.activeFlow).toBeNull();
   });
 
-  it('配置文本导入：预检后弹确认框，确认才导入；要确认身份就换成确认身份页（替换，返回直接回主页面）', async () => {
+  it('配置文本导入：解析后弹确认框，确认后进向导并预填，离开即清', async () => {
     const { api, nav, pf, ui } = setup();
     await ui.reload();
     ui.openLinkImport();
     ui.inspectLink();
     expect(ui.linkErr).toBe('请粘贴配置文本');
-    api.handlers.set('inspect_link', () =>
-      '{"encrypted":false,"backend":{"type":"webdav","url":"https://dav.example.com/","user":"me"}}');
-    api.handlers.set('import_link', () => '{}');
+    api.handlers.set('inspect_link', () => JSON.stringify({
+      encrypted: false, backend: { type: 'webdav', url: 'https://dav.example.com/', user: 'me' }, secret: 'pw', key: 'KEY1',
+    }));
+    ui.editLinkText('windinput-sync#AAAA');
+    ui.inspectLink();
+    expect(ui.busyNote.length).toBeGreaterThan(0);
+    await settle();
+    expect(pf.confirms.length).toBe(1);
+    expect(pf.confirms[0].ok).toBe('下一步');
+    pf.confirms[0].yes();
+    expect(nav.stack).toEqual(['配置向导']);
+    expect(ui.wizFromLink).toBe(true);
+    expect(ui.edit.wdUrl).toBe('https://dav.example.com/');
+    expect(ui.linkText).toBe('');
+    expect([ui.secret, ui.importKey]).toEqual(['pw', 'KEY1']);
+    expect(api.log).not.toContain('import_link');
+    // 被换掉的导入页组件晚一步才消失，不能清掉刚预填的
+    ui.flowLeftBy(SyncFlow.LINK_IMPORT);
+    expect([ui.secret, ui.importKey, ui.wizFromLink]).toEqual(['pw', 'KEY1', true]);
+    ui.flowLeftBy(SyncFlow.WIZARD);
+    expect([ui.secret, ui.importKey, ui.wizFromLink]).toEqual(['', '', false]);
+  });
+
+  it('二级子页：打开连同上级压栈，返回只回上级', () => {
+    const { nav, ui } = setup();
+    ui.openSub(SyncFlow.GROUP);
+    ui.openSub(SyncFlow.GROUP_JOIN);
+    expect(nav.stack).toEqual([SyncFlow.GROUP.title, SyncFlow.GROUP_JOIN.title]);
+    ui.closeFlow();
+    expect(nav.stack).toEqual([SyncFlow.GROUP.title]);
+    expect(ui.flow).toBe(SyncFlow.GROUP);
+    ui.openSub(SyncFlow.GROUP_JOIN);
+    // 系统返回：路由自己出栈，只补状态
+    ui.flowLeftBy(SyncFlow.GROUP_JOIN);
+    expect(ui.flow).toBe(SyncFlow.GROUP);
+  });
+
+  it('从通知直达：只接上互传记录，其余子页不接', () => {
+    const { ui } = setup();
+    expect(ui.adoptFlow(SyncFlow.WIZARD)).toBe(false);
+    expect(ui.activeFlow).toBeNull();
+    expect(ui.adoptFlow(SyncFlow.TRANSFER)).toBe(true);
+    ui.flowLeftBy(SyncFlow.TRANSFER);
+    expect(ui.activeFlow).toBeNull();
+  });
+
+  it('从密钥页带着密钥去重置远端：换页且预填不丢', async () => {
+    const { api, nav, ui } = setup();
+    api.handlers.set('export_key', () => '{"key":"OLDKEY"}');
+    ui.openKeyView();
+    await settle();
+    ui.openReset('NEWKEY');
+    expect(nav.stack.length).toBe(1);
+    expect(ui.flow).toBe(SyncFlow.RESET);
+    expect(ui.resetKey).toBe('NEWKEY');
+    expect(ui.exportedKey).toBe('');
+    // 被换掉的密钥页组件晚一步才消失
+    ui.flowLeftBy(SyncFlow.KEY_VIEW);
+    expect(ui.resetKey).toBe('NEWKEY');
+    ui.flowLeftBy(SyncFlow.RESET);
+    expect(ui.resetKey).toBe('');
+  });
+
+  it('密钥已锁定时在密钥页提交新密钥：转到重置页，密钥已填好', async () => {
+    const { api, ui } = setup();
+    api.statusJson = '{"installed":true,"joined":true,"key_state":"locked"}';
+    await ui.reload();
+    api.handlers.set('export_key', () => '{"key":"OLDKEY"}');
+    ui.openKeyView();
+    await settle();
+    expect(ui.flow).toBe(SyncFlow.KEY_VIEW);
+    ui.key.open();
+    ui.key.edit('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST');
+    ui.key.submit();
+    expect(ui.key.err).toBe('');
+    expect(ui.flow).toBe(SyncFlow.RESET);
+    expect(ui.resetKey).toBe('ABCDEFGHIJKLMNOPQRSTUVWXYZ234567ABCDEFGHIJKLMNOPQRST');
+    expect(ui.key.editing).toBe(false);
+  });
+
+  it('配置文本导入官方账号：第一次离开向导就取消登录并清机密', async () => {
+    const { api, pf, ui } = setup();
+    await ui.reload();
+    ui.openLinkImport();
+    api.handlers.set('inspect_link', () => JSON.stringify({ encrypted: false, backend: { type: 'official' }, key: 'KEY1' }));
+    api.handlers.set('login_start', () => '{"id":1,"url":"https://a.example.com/"}');
     ui.editLinkText('windinput-sync#AAAA');
     ui.inspectLink();
     await settle();
-    expect(api.log).toContain('inspect_link');
-    expect(api.log).not.toContain('import_link');
-    expect(pf.confirms.length).toBe(1);
-    expect(pf.confirms[0].ok).toBe('导入');
-    api.statusJson = '{"installed":true,"joined":true,"needs_identity":true,"device":"p1"}';
     pf.confirms[0].yes();
-    expect(ui.importing).toBe(true);
-    expect(ui.closeBlocked).toBe(true);
+    expect(ui.importKey).toBe('KEY1');
+    ui.wizardNext();
     await settle();
-    expect(nav.stack).toEqual(['确认本机身份']);
-    expect(ui.activeFlow).toBe(SyncFlow.IDENTITY);
+    expect(ui.loginWaiting).toBe(true);
+    ui.flowLeftBy(SyncFlow.WIZARD);
+    await settle();
+    expect(api.log).toContain('login_cancel');
+    expect([ui.importKey, ui.wizFromLink]).toEqual(['', false]);
+  });
+});
+
+describe('对话框与确认', () => {
+  it('显示名称：没变只关框，改了存设置并关框', async () => {
+    const { api, pf, ui } = setup();
+    await ui.reload();
+    ui.openField(EditField.NAME);
+    ui.submitField();
+    expect(ui.fieldEdit).toBeNull();
+    ui.openField(EditField.NAME);
+    ui.editFieldText('新名字');
+    ui.submitField();
+    await settle();
+    expect(ui.fieldEdit).toBeNull();
+    expect(api.settings).toContain('新名字');
+    expect(pf.toasts).toEqual(['已保存']);
+  });
+
+  it('加入其他组：失败原因留在框内，成功回主页面', async () => {
+    const { api, nav, pf, ui } = setup();
+    await ui.reload();
+    ui.openSub(SyncFlow.GROUP);
+    ui.openSub(SyncFlow.GROUP_JOIN);
+    ui.openJoin('g2', '手机');
+    const cmd = (groupChangeCommands(new GroupJoin('g2', true))[0] as CommandStep).op;
+    api.handlers.set(cmd, () => { throw new Error('网络不通'); });
+    ui.join();
+    await settle();
+    expect(ui.joinPick).not.toBeNull();
+    expect(ui.joinErr).toContain('网络不通');
+    api.handlers.delete(cmd);
+    ui.join();
+    await settle();
+    expect(ui.joinPick).toBeNull();
+    expect(nav.stack).toEqual([]);
+    expect(pf.toasts).toEqual(['已加入']);
+  });
+
+  it('清除同步配置：先弹警示确认，确认后才发', async () => {
+    const { api, pf, ui } = setup();
+    await ui.reload();
+    ui.askClear();
+    expect(pf.confirms[0].danger).toBe(true);
+    const n = api.log.length;
+    pf.confirms[0].no();
+    expect(api.log.length).toBe(n);
+    ui.askClear();
+    pf.confirms[1].yes();
+    await settle();
+    expect(api.log.length).toBeGreaterThan(n);
+    expect(ui.message).toBe('已清除同步配置');
   });
 });
 
@@ -342,6 +487,13 @@ describe('官方同步登录与授权回跳', () => {
 });
 
 describe('主页面操作', () => {
+  it('页面作废：放开组播、停轮询', () => {
+    const { pf, ui } = setup();
+    pf.multicast = true;
+    ui.dispose();
+    expect(pf.multicast).toBe(false);
+  });
+
   it('同步间隔：钳到范围内后保存', async () => {
     const { api, ui } = setup();
     await ui.reload();

@@ -49,11 +49,13 @@ export const HARDWARE_GATE: string = 'ui.android.show_hardware_options';
  * - 振动高级选项：振动原语、调幅脉冲、马达唤醒 / 预热、振动类别都是安卓 Vibrator 的调校；鸿蒙 KeyVibrator
  *   只有预置效果 + 强度、退回时长两档，没有这些旋钮。
  * - 导航条避让：鸿蒙输入法面板由系统定位、自己避让，没有安卓那种 insets 兼容问题。
+ * - 联想「模型排序」：安装包不带联想小模型（assoc_nn.bin），开关拨了也不起作用；带上模型后从这里去掉。
  */
 export const HARMONY_HIDDEN_KEYS: Set<string> = new Set<string>([
   'ui.android.haptic_mode', 'ui.android.haptic_primitive', 'ui.android.haptic_pulse_ms',
   'ui.android.haptic_wake_ms', 'ui.android.haptic_warmup', 'ui.android.haptic_usage',
   'ui.android.nav_avoid',
+  'input.association.model',
 ]);
 
 const CORE_NOT_READY: string = '输入法核心未就绪';

@@ -3,6 +3,7 @@
     { "name": "app_name", "value": "清风输入法" },
     { "name": "module_desc", "value": "清风输入法：输入法扩展与设置" },
     { "name": "EntryAbility_desc", "value": "清风输入法设置" },
+    { "name": "share_label", "value": "发送到（清风）" },
     { "name": "ime_label", "value": "清风输入法" },
     { "name": "subtype_wubi86", "value": "五笔" },
     { "name": "subtype_pinyin", "value": "拼音" },

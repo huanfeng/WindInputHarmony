@@ -135,6 +135,12 @@ export abstract class CandidateBarListener {
 export abstract class ClipboardWindowListener {
   abstract onPasteText(text: string): void;
 
+  /** 点了同步来的图片：去来源设备取原图 */
+  abstract onPickImage(id: string): void;
+
+  /** 点了系统的粘贴控件：此刻能读一次系统剪贴板 */
+  abstract onReadClip(): void;
+
   abstract onBackToKeyboard(): void;
 }
 

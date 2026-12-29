@@ -1,6 +1,8 @@
 // 一屏（NavDestination）：标题栏 + 可滚动内容，按路由分派到清单页或登记的代码区块。
 // 对应安卓 SettingsActivity.kt 的 Screen 与 SettingsApp 里按 Route 分派的 when。
-import { moreSectionOf } from '../SettingsActivity';
+import { DICT_PHRASES, moreSectionOf } from '../SettingsActivity';
+import { isPhraseSetDetail } from '../DictPagesLogic';
+import { PhraseSetPage } from './PhrasesScreen';
 import { guardBack, MoreScreen, PageScreen, ScreenChrome, SlotList, SubScreen } from './ManifestScreens';
 import { TitleBar } from './SettingsChrome';
 import { common } from '@kit.AbilityKit';
@@ -38,6 +40,8 @@ struct ScreenBody {
       PageScreen({ route: this.route })
     } else if (prefixSlotKey(this.route.page, this.route.sub) !== null) {
       SlotList({ slotKey: prefixSlotKey(this.route.page, this.route.sub) as string, route: this.route })
+    } else if (this.route.sub === DICT_PHRASES && isPhraseSetDetail(this.route.detail)) {
+      PhraseSetPage({ detail: this.route.detail as string })
     } else if (this.route.detail !== null && hasSlot(this.detailKey())) {
       SlotList({ slotKey: this.detailKey(), route: this.route })
     } else if (moreSectionOf(this.route.detail) !== null) {
@@ -104,6 +108,15 @@ export struct SettingsScreen {
         .align(Alignment.Top)
         .scrollBar(BarState.Off)
         .edgeEffect(EdgeEffect.Spring)
+
+        // 页底固定的按钮栏（安卓 LocalPageBar）
+        if (hasSlot(SlotKey.pageBar(this.route.page ?? ''))) {
+          Column() {
+            SlotList({ slotKey: SlotKey.pageBar(this.route.page ?? ''), route: this.route })
+          }
+          .width('100%')
+          .constraintSize({ maxWidth: this.split ? CONTENT_MAX_WIDTH : '100%' })
+        }
       }
       .width('100%')
       .height('100%')

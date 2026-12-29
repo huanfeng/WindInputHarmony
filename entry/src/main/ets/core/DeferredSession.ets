@@ -284,6 +284,13 @@ export class DeferredSession {
     this.call('setPrecedingText', (c: WindCore) => c.setPrecedingText(text));
   }
 
+  /** 光标变动后报光标前后的正文（没有组合区时），光标联想用 */
+  cursorMoved(before: string, after: string, selection: boolean): void {
+    this.call('cursorMoved', (c: WindCore) => {
+      c.cursorMoved(before, after, selection);
+    });
+  }
+
   assocHold(hold: boolean): void {
     this.call('assocHold', (c: WindCore) => c.assocHold(hold));
   }
@@ -424,6 +431,12 @@ export class DeferredSession {
   candidateTooltip(index: number): CandidateTooltipInfo[] {
     const c = this.idle();
     return c === null ? [] : c.candidateTooltip(index);
+  }
+
+  /** 当前方案的字根字体文件；方案没配或核心忙时 null */
+  chaiziFont(): string | null {
+    const c = this.idle();
+    return c === null ? null : c.chaiziFont();
   }
 
   candidateMenuRun(index: number, action: string): boolean {

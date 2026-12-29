@@ -12,6 +12,49 @@ export interface PhraseLike {
   preview: string;
 }
 
+/** 短语组 / 分库共有的字段（对应绑定层 PhraseGroupInfo、PhraseLibInfo） */
+export interface PhraseSetLike {
+  enabled: boolean;
+  entries: number;
+  broken: boolean;
+}
+
+// ── 「命令短语」页的第三层：某个系统短语组、某个用户短语分库（路由的 detail 值）──
+
+export const PHRASE_GROUP_PREFIX: string = 'phrase-group:';
+export const PHRASE_LIB_PREFIX: string = 'phrase-lib:';
+
+export function phraseGroupDetail(id: string): string {
+  return PHRASE_GROUP_PREFIX + id;
+}
+
+export function phraseLibDetail(name: string): string {
+  return PHRASE_LIB_PREFIX + name;
+}
+
+/** detail 是不是短语组 / 分库的页面 */
+export function isPhraseSetDetail(detail: string | null): boolean {
+  return detail !== null && (detail.startsWith(PHRASE_GROUP_PREFIX) || detail.startsWith(PHRASE_LIB_PREFIX));
+}
+
+/** 「默认」库（核心里名字是空串）的显示名 */
+export function phraseLibLabel(name: string): string {
+  return name.length === 0 ? '默认' : name;
+}
+
+/** 组 / 分库一行的副标题：「24 条」「已关闭 · 24 条」「文件有误」 */
+export function phraseSetSummary(entries: number, enabled: boolean, broken: boolean): string {
+  if (broken) {
+    return '文件有误，读不出内容';
+  }
+  return enabled ? entries + ' 条' : '已关闭 · ' + entries + ' 条';
+}
+
+/** 要不要列出分库：有分库，或「默认」库被整库关掉（电脑上关的，得有地方开回来） */
+export function showPhraseLibs(libs: PhraseSetLike[]): boolean {
+  return libs.length > 1 || libs.some((l: PhraseSetLike): boolean => !l.enabled);
+}
+
 /** 搜索后的短语分组：自己加的 / 系统的 */
 export class PhraseGroups {
   mine: PhraseLike[];

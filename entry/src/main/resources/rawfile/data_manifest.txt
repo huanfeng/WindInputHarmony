@@ -1,4 +1,4 @@
-# 3c54646f7f511823
+# 7ca35fb287f494a7
 assoc/assoc_bigram.txt
 charsets/blocks.yaml
 charsets/common_han.yaml
@@ -50,6 +50,11 @@ opencc/TSCharactersDerived.octrie
 opencc/TSPhrases.octrie
 opencc/TWPhrases.octrie
 opencc/TWVariants.octrie
+phrases/commands.phrases.toml
+phrases/datetime-zz.phrases.toml
+phrases/datetime.phrases.toml
+phrases/mobile.phrases.toml
+phrases/symbols.phrases.toml
 pinyin_map.txt
 schemas/aux_code/ZRM-wanxiang.txt
 schemas/aux_code/flypy_full.txt
@@ -100,6 +105,7 @@ schemas/stroke/stroke.dict.yaml
 schemas/wubi86.schema.toml
 schemas/wubi86/HeiTiZiGen.ttf
 schemas/wubi86/wubi86_chaizi.txt
+schemas/wubi86/wubi86_frost.dict.yaml
 schemas/wubi86/wubi86_jidian.dict.yaml
 schemas/wubi86/wubi86_jidian_emoji.dict.yaml
 schemas/wubi86/wubi86_jidian_extra.dict.yaml
@@ -111,6 +117,5 @@ skins/mint.toml
 skins/paper.toml
 skins/sakura.toml
 symbol_pages.toml
-system.phrases.toml
 system.quick.toml
 system.softkeyboard.toml

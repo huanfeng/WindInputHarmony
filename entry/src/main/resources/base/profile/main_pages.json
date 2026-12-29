@@ -2,6 +2,7 @@
   "src": [
     "pages/Index",
     "pages/TestPad",
+    "pages/ShareTo",
     "pages/Keyboard",
     "pages/DesktopToolbar",
     "pages/dev/KeyboardDev",
