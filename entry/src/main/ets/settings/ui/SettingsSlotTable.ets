@@ -43,7 +43,6 @@ function privacyPage(a: SlotArgs) {
 }
 
 @Builder
-@Builder
 function clipAccessBlock(a: SlotArgs) {
   ClipAccessSection()
 }

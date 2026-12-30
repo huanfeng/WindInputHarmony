@@ -1,7 +1,7 @@
 // 隐私政策文案（移植自安卓 settings/PrivacySection.kt 的 PRIVACY_POLICY）。
 // 平台说法按鸿蒙改写（日志、备份、权限、清除数据），其余与安卓版一致。
 
-/** 官网隐私政策页（文档站 WindInputDocs 的 /privacy，覆盖电脑版与安卓版） */
+/** 官网隐私政策页（文档站 WindInputDocs 的 /privacy，覆盖电脑版、安卓版与鸿蒙版） */
 export const WEBSITE_URL: string = 'https://windinput.com/privacy';
 
 /** 一节隐私政策：标题与正文 */
