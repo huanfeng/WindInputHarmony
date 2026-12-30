@@ -45,7 +45,7 @@ export const ROOT_RECEIVE: string = 'receive';
 export const LINK_OUT_DIR: string = 'link-out';
 /** 两进程共享的目录（context.getGroupDir(DATA_GROUP_ID)）；签名 profile 没带 data-group-ids 时不存在 */
 export const ROOT_GROUP: string = 'group';
-export const DATA_GROUP_ID: string = 'group.com.windinput.ime';
+export const DATA_GROUP_ID: string = 'group.1516753898738609188';
 
 /** 一个文件 / 目录的状态；exists=false 时其余字段无意义 */
 export class FileStat {

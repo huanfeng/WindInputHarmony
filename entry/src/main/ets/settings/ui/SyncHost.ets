@@ -6,7 +6,7 @@
 // - 局域网、读剪贴板的权限、通知授权：设置进程里直接查。
 //
 // 与安卓的差别：安卓页面开着就一直轮询；这里应用退到后台（去浏览器授权）时暂停，回到前台立即读一次。
-import { abilityAccessCtrl, ApplicationStateChangeCallback, Want } from '@kit.AbilityKit';
+import { ApplicationStateChangeCallback, Want } from '@kit.AbilityKit';
 import { KeyboardAvoidMode } from '@kit.ArkUI';
 import { BusinessError, pasteboard } from '@kit.BasicServicesKit';
 import { connection } from '@kit.NetworkKit';
@@ -22,6 +22,7 @@ import { KeyUiState } from '../sync/KeyUiState';
 import { Delivery } from '../sync/OAuthCallbackGate';
 import { isHttpsUrl, isOAuthCallback, LocalSizes, SyncFlow } from '../sync/SyncModel';
 import { SyncCaller, SyncNavPort, SyncPlatform, SyncUiState } from '../sync/SyncUiState';
+import { clipAccessGranted } from './ClipAccessSection';
 import { whenImeReady } from './DictScreens';
 import { DEST_NAME, Route, SettingsNav } from './SettingsNav';
 import { SettingsSession, slog } from './SettingsSession';
@@ -192,17 +193,7 @@ class SyncPlatformImpl implements SyncPlatform {
   }
 
   canReadClipboard(): boolean {
-    const ctx = SettingsSession.get().ctx;
-    if (ctx === null) {
-      return false;
-    }
-    try {
-      return abilityAccessCtrl.createAtManager()
-        .checkAccessTokenSync(ctx.applicationInfo.accessTokenId, 'ohos.permission.READ_PASTEBOARD') ===
-        abilityAccessCtrl.GrantStatus.PERMISSION_GRANTED;
-    } catch (e) {
-      return false;
-    }
+    return clipAccessGranted();
   }
 }
 

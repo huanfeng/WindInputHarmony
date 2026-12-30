@@ -6,7 +6,7 @@ import {
   SUB_SCHEME_ADVANCED,
 } from '../SettingsActivity';
 import {
-  ASSOC_SECTION, CORRECTION_SECTION, DETAIL_QUICK_SOURCES, EMOJI_SECTION, KEYMAP_SECTION, PAGE_KEYBOARD, PAGE_SCHEMA, PAGE_SYNC,
+  ASSOC_SECTION, CORRECTION_SECTION, DETAIL_QUICK_SOURCES, EMOJI_SECTION, KEYMAP_SECTION, PAGE_KEYBOARD, PAGE_TOOLBAR, PAGE_SCHEMA, PAGE_SYNC,
   SECTION_QUICK_INPUT,
 } from '../SettingsScreens';
 import { AboutSection, PrivacySection } from './AboutScreens';
@@ -28,6 +28,7 @@ import { SettingsNav, SlotArgs, SlotKey, registerSlot, registerSubPrefix } from 
 import { SettingsSymbols } from './SettingsSymbols';
 import { StatsSection } from './StatsScreen';
 import { SyncBar, SyncPage } from './SyncScreens';
+import { ClipAccessSection } from './ClipAccessSection';
 
 // ── 本批已实现 ─────────────────────────────────────────────────
 
@@ -42,6 +43,11 @@ function privacyPage(a: SlotArgs) {
 }
 
 @Builder
+@Builder
+function clipAccessBlock(a: SlotArgs) {
+  ClipAccessSection()
+}
+
 @Builder
 function resetBlock(a: SlotArgs) {
   ResetSection()
@@ -222,6 +228,9 @@ export function registerBuiltinSlots(): void {
   registerSlot(SlotKey.pageBottom(PAGE_KEYBOARD), wrapBuilder(keymapEditorEntry));
   registerSlot(SlotKey.subpage(PAGE_KEYBOARD, SUB_NUMPAD_SYMBOLS), wrapBuilder(numpadPage));
   registerSlot(SlotKey.subpage(PAGE_KEYBOARD, SUB_KEYMAP_EDITOR), wrapBuilder(keymapEditorPage));
+
+  // 工具栏与剪贴板
+  registerSlot(SlotKey.pageBottom(PAGE_TOOLBAR), wrapBuilder(clipAccessBlock));
 
   // 高级、关于、同步
   registerSlot(SlotKey.pageBottom('advanced'), wrapBuilder(resetBlock));

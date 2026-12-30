@@ -6,14 +6,21 @@ import { describe, expect, it } from 'vitest';
 import { PRIVACY_POLICY } from '../../../entry/src/main/ets/settings/PrivacySection';
 
 describe('PrivacyPolicy', () => {
-  // 安卓读 AndroidManifest.xml，这里读 module.json5。读剪贴板的权限没获批前不能声明（发布包过不了校验）
-  it('manifestRequestsOnlyVibrateAndInternet', () => {
+  // 安卓读 AndroidManifest.xml，这里读 module.json5
+  it('manifestRequestsOnlyDeclaredPermissions', () => {
     const text = readFileSync(join(__dirname, '../../../entry/src/main/module.json5'), 'utf8');
     const names = [...text.matchAll(/"ohos\.permission\.(\w+)"/g)].map((m) => m[1]);
-    expect(names).toEqual(['VIBRATE', 'INTERNET', 'GET_NETWORK_INFO']);
+    expect(names).toEqual(['VIBRATE', 'INTERNET', 'GET_NETWORK_INFO', 'READ_PASTEBOARD']);
     const uses = PRIVACY_POLICY.find((s) => s.title === '权限用途')!.body;
-    for (const t of ['振动', '网络：', '网络状态：']) {
+    for (const t of ['振动', '网络：', '网络状态：', '读取剪贴板']) {
       expect(uses).toContain(t);
+    }
+  });
+
+  it('noAndroidOnlyWording', () => {
+    const all = PRIVACY_POLICY.map((s) => s.body).join('\n');
+    for (const t of ['logcat', 'Google 备份', '安卓']) {
+      expect(all).not.toContain(t);
     }
   });
 

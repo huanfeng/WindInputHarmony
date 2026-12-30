@@ -215,12 +215,12 @@ hilog `RpcDev …` 断言（DevEco 模拟器 API 26）：
 
 **选定：dataGroupIds 共享目录为主，分片上传为兜底。**
 
-- `module.json5` 的输入法扩展声明 `dataGroupIds: ["group.com.windinput.ime"]`；调试签名
+- `module.json5` 的输入法扩展声明 `dataGroupIds: ["group.1516753898738609188"]`；调试签名
   `scripts/sign-debug.sh` 在 profile 的 `bundle-info.data-group-ids` 里加同一个 id（已改，实测两进程
-  `getGroupDir` 得到同一目录 `/data/storage/el2/group/<uuid>`，互相可见）。正式签名需在 AGC 为应用申请同名数据共享组。
+  `getGroupDir` 得到同一目录 `/data/storage/el2/group/<uuid>`，互相可见）。组号由 AGC 分配（开放能力「输入法应用内数据共享」），发布 Profile 里带同一个。
 - 设置 App：`RpcClient.groupDir(ctx)` 有值就把方案包 / 词库导入文件直接写进去，核心方法传 `group:<相对路径>`
-  （schemePreview / schemeImport），文件方法用 `root: 'group'`；导出（dictExport 的文本、诊断包）由输入法进程写进
-  group 根，设置 App 直接读。
+  （schemePreview / schemeImport），文件方法用 `root: 'group'`；互传收到的文件由输入法进程拷进
+  group 根，设置 App 直接读。**基础访问模式下输入法对共享目录只读**，拷贝失败时返回 null，设置 App 改走分片下载。
 - `groupDir` 为 null（签名没带共享组）时退回 `upload` / `download`（tmp 根，1 MB 一段）。互传文件用流式的
   `uploadFd` / `downloadFd`，不把整个文件读进内存；按约 2.2 MB/s 估算，100 MB 约 45 秒、1 GB 约 8 分钟，
   其间输入法进程的 JS 线程要做 base64，按键可能变慢（未实测）。

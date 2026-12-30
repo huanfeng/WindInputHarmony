@@ -5,6 +5,7 @@
 // 「同步剪贴板」的 ⓘ 写明本机内容要点「粘贴」才发得出去。
 import {
   ADD_DEVICE_DESC, ADVANCED_DESC, AUTO_WRITE, AUTO_WRITE_DESC, AUTO_WRITE_INFO, circleLabel, CLIP_READ_LIMIT,
+  CLIP_READ_OFF, CLIP_READ_OFF_DESC,
   FILES_DESC, FILES_INFO, FILES_NOTIFY_OFF, FILES_NOTIFY_OFF_DESC, FILES_TITLE, HOST_CLOSED, HOST_HINT,
   HOST_NO_CREDENTIALS, HUB_DESC, HUB_INFO, HUB_TITLE, IMAGE_MAX, IMAGE_MAX_HINT, IMAGES, IMAGES_DESC, IMAGES_INFO,
   JOIN_LOCKED_SHORT, JOIN_LOCKED_TITLE, NEARBY, NEARBY_EMPTY, NearbyView, nearbyView, NO_LAN_PAIR, NOTIFY, NOTIFY_DESC,
@@ -15,6 +16,7 @@ import { hostCodeText, hostLeftText, nearbySummary } from '../sync/SyncPageModel
 import { SettingItem, SettingOption, SettingSource } from '../SettingsManifest';
 import { SelectRow } from './ItemRows';
 import { NavRow, SCard, SmallTitle, SUMMARY_FP, ToggleLine } from './SettingsChrome';
+import { askClipAccess } from './ClipAccessSection';
 import {
   askTransferNotify, ObservedClipUi, ObservedSyncUi, openNotifySettings, SyncHolder, transferNotifyOk,
 } from './SyncHost';
@@ -75,6 +77,23 @@ struct HubCard {
 struct TextCard {
   @State ui: ObservedSyncUi = SyncHolder.current();
   @State clipUi: ObservedClipUi = SyncHolder.currentClip();
+  /** 窗口重新获得焦点（用户可能刚在系统设置里改过）时重读授权 */
+  @StorageProp('settingsFocus') @Watch('refreshAccess') focusCount: number = 0;
+
+  refreshAccess(): void {
+    this.clipUi.refreshPlatform();
+  }
+
+  private askAccess(): void {
+    askClipAccess().then((): void => this.clipUi.refreshPlatform());
+  }
+
+  private setText(on: boolean): void {
+    this.clipUi.setText(on);
+    if (on) {
+      this.askAccess();
+    }
+  }
 
   build() {
     Column({ space: 12 }) {
@@ -86,9 +105,17 @@ struct TextCard {
           detail: this.clipUi.canReadClipboard ? '' : CLIP_READ_LIMIT,
           checked: this.ui.saved.clip.text,
           enabledRow: !this.ui.busy,
-          onChange: (on: boolean): void => this.clipUi.setText(on),
+          onChange: (on: boolean): void => this.setText(on),
         })
         if (this.ui.saved.clip.text) {
+          if (!this.clipUi.canReadClipboard) {
+            NavRow({
+              title: CLIP_READ_OFF,
+              summary: CLIP_READ_OFF_DESC,
+              highlight: true,
+              onTap: (): void => this.askAccess(),
+            })
+          }
           ToggleLine({
             title: AUTO_WRITE,
             summary: AUTO_WRITE_DESC,

@@ -204,6 +204,8 @@ export const DETAIL_QUICK_SOURCES: string = '快捷候选来源';
 /** 数据同步页 id（安卓 SyncSection.kt 的 PAGE_SYNC） */
 export const PAGE_SYNC: string = 'sync';
 export const PAGE_KEYBOARD: string = 'keyboard';
+/** 工具栏与剪贴板 */
+export const PAGE_TOOLBAR: string = 'toolbar';
 export const PAGE_SCHEMA: string = 'schema';
 
 /** 联想学习行的副标题 */

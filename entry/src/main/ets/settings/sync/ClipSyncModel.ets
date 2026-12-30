@@ -41,9 +41,12 @@ export const HUB_INFO = '在你的设备之间同步剪贴板、互传文件；�
 /** 子开关（`clip.text`）：文字与图片的收发 */
 export const TEXT_TITLE = '同步剪贴板';
 export const TEXT_DESC = '同步复制的文字与图片';
-/** 没有读剪贴板权限时，同步剪贴板的 ⓘ 与首次打开的说明里写明本机内容怎么发出去 */
-export const CLIP_READ_LIMIT = '系统不允许输入法自行读取其他应用复制的内容，本机复制的内容要在剪贴板面板点「粘贴」才会发出；' +
+/** 没有允许读剪贴板时，同步剪贴板的 ⓘ 与首次打开的说明里写明本机内容怎么发出去 */
+export const CLIP_READ_LIMIT = '没有允许清风读取剪贴板时，本机复制的内容要在剪贴板面板点「粘贴」才会发出；' +
   '收到的内容照常进剪贴板面板。';
+/** 没有允许读剪贴板时，同步剪贴板卡里的一行，点了去授权 */
+export const CLIP_READ_OFF = '允许读取剪贴板';
+export const CLIP_READ_OFF_DESC = '允许后，复制的内容才会自动发出';
 /** 子开关（`clip.files`）：文件互传，含系统分享菜单「发送到」 */
 export const FILES_TITLE = '文件互传';
 export const FILES_DESC = '收发文件与图片';

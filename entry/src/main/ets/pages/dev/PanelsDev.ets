@@ -288,6 +288,10 @@ class DevClipboardListener extends ClipboardWindowListener {
     log('Clipboard.onReadClip');
   }
 
+  onClipAccess(): void {
+    log('Clipboard.onClipAccess');
+  }
+
   onBackToKeyboard(): void {
     log('Clipboard.onBackToKeyboard');
   }

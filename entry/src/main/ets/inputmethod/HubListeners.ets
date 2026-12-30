@@ -45,6 +45,7 @@ export interface ImeHub {
   onPasteText(text: string): void;
   onPickImage(id: string): void;
   onReadClip(): void;
+  onClipAccess(): void;
   onBackToKeyboard(): void;
   onEmojiSelected(emoji: string): void;
   onEmojiBackspace(): void;
@@ -229,6 +230,10 @@ export class HubClipboardListener extends ClipboardWindowListener {
 
   onReadClip(): void {
     this.hub.onReadClip();
+  }
+
+  onClipAccess(): void {
+    this.hub.onClipAccess();
   }
 
   onBackToKeyboard(): void {

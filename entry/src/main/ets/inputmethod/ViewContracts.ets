@@ -140,6 +140,8 @@ export abstract class ClipboardWindowListener {
 
   /** 点了系统的粘贴控件：此刻能读一次系统剪贴板 */
   abstract onReadClip(): void;
+  /** 没允许读剪贴板时，去设置里允许 */
+  abstract onClipAccess(): void;
 
   abstract onBackToKeyboard(): void;
 }

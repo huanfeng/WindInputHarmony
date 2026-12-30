@@ -42,6 +42,7 @@ import { ClipImages } from '../core/ClipImages';
 import { LinkHost } from '../ipc/LinkHub';
 import { receivedLine, receivedToast } from '../settings/sync/ClipSyncModel';
 import { SyncClip } from '../settings/sync/SyncModel';
+import { PAGE_TOOLBAR } from '../settings/SettingsScreens';
 import { hasImage, isSyncedImage, PasteImageSource, writePngClip, writeTextClip } from './SystemClip';
 import { RecentStore } from '../core/RecentStore';
 import { AssocHold, AssocHoldReason } from '../service/AssocHold';
@@ -3025,6 +3026,10 @@ export class ImeController implements ImeHub {
     this.readSystemClip();
   }
 
+  onClipAccess(): void {
+    this.openSettings(PAGE_TOOLBAR, null, null);
+  }
+
   private linkSettings(): SyncClip {
     return this.rpcServer === null ? new SyncClip() : this.rpcServer.link.clipSettings();
   }
@@ -3072,8 +3077,9 @@ export class ImeController implements ImeHub {
 
   /**
    * 系统剪贴板监听（安卓 ClipboardManager.OnPrimaryClipChangedListener）：变化时读出文本交给
-   * ClipboardStore.offerClip（入库规则在那里）。读其他应用复制的内容需要 ohos.permission.READ_PASTEBOARD，
-   * 拿不到时只记一笔日志，剪贴板面板改放系统的粘贴控件（onReadClip）。
+   * ClipboardStore.offerClip（入库规则在那里）。读其他应用复制的内容需要用户在设置里允许
+   * ohos.permission.READ_PASTEBOARD；没允许时剪贴板面板放系统的粘贴控件（onReadClip），
+   * 这里仍照常读：本应用自己复制的内容系统不要求授权，其他应用的会被拒绝，只记一笔日志。
    */
   private startClipboardWatch(): void {
     try {
@@ -3099,7 +3105,11 @@ export class ImeController implements ImeHub {
     try {
       const data = pasteboard.getSystemPasteboard().getDataSync();
       const sensitive = isSensitiveClipTag(data.getProperty().tag);
-      const mimes = data.getMimeTypes();
+      const mimes: string[] | undefined = data.getMimeTypes();
+      // 没授权读其他应用复制的内容时，系统给的是空数据而不抛错
+      if (mimes === undefined || mimes.length === 0) {
+        return;
+      }
       if (!sensitive && hasImage(mimes)) {
         if (!isSyncedImage(data)) {
           store.offerImage(mimes, new PasteImageSource(data));

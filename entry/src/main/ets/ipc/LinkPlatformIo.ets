@@ -28,7 +28,7 @@ const READ_PASTEBOARD: Permissions = 'ohos.permission.READ_PASTEBOARD';
 export const TRANSFERS_PAGE = 'sync';
 export const TRANSFERS_SUB = '互传记录';
 
-/** 能不能直接读系统剪贴板：该权限要先在应用市场后台申请，没有时只能经粘贴控件读 */
+/** 能不能直接读系统剪贴板：由用户在设置里允许，没允许时只能经粘贴控件读 */
 export function canReadClipboard(): boolean {
   try {
     const info = bundleManager.getBundleInfoForSelfSync(bundleManager.BundleFlag.GET_BUNDLE_INFO_WITH_APPLICATION);
@@ -242,11 +242,18 @@ export class LinkPlatformIo implements LinkPlatform {
     }
     const rel = LINK_OUT_DIR + '/' + path.substring(path.lastIndexOf('/') + 1);
     const dir = this.groupDir + '/' + LINK_OUT_DIR;
-    if (!fs.accessSync(dir)) {
-      fs.mkdirSync(dir, true);
+    try {
+      if (!fs.accessSync(dir)) {
+        fs.mkdirSync(dir, true);
+      }
+      await fs.copyFile(path, this.groupDir + '/' + rel);
+      return rel;
+    } catch (e) {
+      // 基础访问模式下输入法对共享目录只读：返回 null，设置页改走分片下载
+      this.log('export to group failed: ' + (e as BusinessError).code);
+      new FsStaleDir().remove(this.groupDir + '/' + rel);
+      return null;
     }
-    await fs.copyFile(path, this.groupDir + '/' + rel);
-    return rel;
   }
 
   private receivedPath(): string {

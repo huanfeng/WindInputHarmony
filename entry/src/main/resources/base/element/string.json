@@ -4,6 +4,7 @@
     { "name": "module_desc", "value": "清风输入法：输入法扩展与设置" },
     { "name": "EntryAbility_desc", "value": "清风输入法设置" },
     { "name": "share_label", "value": "发送到（清风）" },
+    { "name": "read_pasteboard_reason", "value": "用于记录剪贴板历史、提示粘贴刚复制的内容，以及同步到你自己的设备" },
     { "name": "ime_label", "value": "清风输入法" },
     { "name": "ime_desc", "value": "轻量、快速、可定制的开源中文输入法" }
   ]

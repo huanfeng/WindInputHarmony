@@ -28,7 +28,7 @@ export struct ClipboardPanel {
   store: ClipboardStore | null = null;
   listener: ClipboardWindowListener | null = null;
   windowWidth: number = screenWidthVp();
-  /** 读不了系统剪贴板时放系统的粘贴控件，点一下读一次 */
+  /** 没允许读系统剪贴板：放系统的粘贴控件（点一下读一次）与去授权的入口 */
   @State pasteButton: boolean = false;
   /** 同步来的图片的缩略图，按 syncId；解不出的不放 */
   @State thumbs: Map<string, image.PixelMap> = new Map<string, image.PixelMap>();
@@ -133,11 +133,17 @@ export struct ClipboardPanel {
   @Builder
   pasteRow() {
     Row() {
-      Text('读入其他应用刚复制的内容')
+      Text('允许自动读取复制的内容 ›')
         .fontSize(13)
-        .fontColor(this.model.palette.hint)
+        .fontColor(this.model.palette.accentText)
         .layoutWeight(1)
-        .padding({ left: 10 })
+        .padding({ left: 10, top: 10, bottom: 10 })
+        .onClick(() => {
+          PanelFeedback.tap();
+          if (this.listener !== null) {
+            this.listener.onClipAccess();
+          }
+        })
       PasteButton({ icon: PasteIconStyle.LINES, text: PasteDescription.PASTE, buttonType: ButtonType.Capsule })
         .onClick((_event: ClickEvent, result: PasteButtonOnClickResult) => {
           if (result === PasteButtonOnClickResult.SUCCESS && this.listener !== null) {

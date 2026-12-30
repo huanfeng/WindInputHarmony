@@ -51,7 +51,9 @@ d['validity'] = {'not-before': int(time.time()) - 86400, 'not-after': int(time.t
 d['bundle-info']['bundle-name'] = sys.argv[3]
 d.pop('debug-info', None)
 # 设置 App 与输入法扩展的共享目录（module.json5 extensionAbilities.dataGroupIds，见 docs/ipc.md「大文件」）
-d['bundle-info']['data-group-ids'] = ['group.com.windinput.ime']
+d['bundle-info']['data-group-ids'] = ['group.1516753898738609188']
+# 受限权限要在 profile 的 acls 里列出才能声明
+d['acls'] = {'allowed-acls': ['ohos.permission.READ_PASTEBOARD']}
 json.dump(d, open(sys.argv[2], 'w'), indent=2)
 PY
 "$java_bin" -jar "$lib/hap-sign-tool.jar" sign-profile -mode localSign \
