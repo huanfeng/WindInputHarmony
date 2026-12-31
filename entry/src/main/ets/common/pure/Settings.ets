@@ -11,6 +11,7 @@ import '../../settings/KeymapEditModel';
 import '../../settings/LicensesSection';
 import '../../settings/NumpadSymbolsSection';
 import '../../settings/PeerState';
+import '../../settings/PrivacyConsent';
 import '../../settings/PrivacySection';
 import '../../settings/QuickSources';
 import '../../settings/SchemaDetailSection';

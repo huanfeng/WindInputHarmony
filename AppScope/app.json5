@@ -2,7 +2,7 @@
   "app": {
     "bundleName": "com.windinput.ime",
     "vendor": "windinput",
-    "versionCode": 135,
+    "versionCode": 136,
     "versionName": "0.6.0",
     "icon": "$media:layered_image",
     "label": "$string:app_name"

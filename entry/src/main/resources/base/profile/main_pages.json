@@ -1,6 +1,7 @@
 {
   "src": [
     "pages/Index",
+    "pages/PrivacyConsentPage",
     "pages/TestPad",
     "pages/ShareTo",
     "pages/Keyboard",

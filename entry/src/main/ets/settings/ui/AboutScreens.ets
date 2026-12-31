@@ -18,11 +18,16 @@ import { M_DIAG_INFO } from '../../ipc/RpcMethods';
 import {
   FULL_TEXTS, NOTICES_DIR, Notice, NoticeGroup, groupNotices, parseNotices, rustCratesDisplayText,
 } from '../LicensesSection';
-import { PRIVACY_POLICY, PolicySection, WEBSITE_URL } from '../PrivacySection';
+import { WEBSITE_URL } from '../PrivacySection';
+import {
+  REVOKE_ANYWAY, REVOKE_FAILED_TEXT, REVOKE_FAILED_TITLE, REVOKE_SUMMARY, REVOKE_TEXT, REVOKE_TITLE,
+} from '../PrivacyConsent';
+import { goOffline, revokeConsent } from './ConsentGate';
+import { PolicyBody } from './PolicyBody';
 import { SUB_PRIVACY } from '../SettingsActivity';
 import { APP_MARKET_URI } from '../SettingsScreens';
 import {
-  NavRow, ROW_PAD, SCard, SmallTitle, TitleSummary,
+  NavRow, ROW_PAD, SCard, SmallTitle, TitleSummary, showConfirmDialog,
 } from './SettingsChrome';
 import { Route, SettingsNav } from './SettingsNav';
 import { SettingsSession, SettingsState, errText, parseToml, slog } from './SettingsSession';
@@ -317,19 +322,18 @@ struct LicensesSection {
 
 @Component
 export struct PrivacySection {
+  private async revoke(): Promise<void> {
+    if (await goOffline()) {
+      revokeConsent();
+      return;
+    }
+    showConfirmDialog(this.getUIContext(), REVOKE_FAILED_TITLE, REVOKE_FAILED_TEXT, REVOKE_ANYWAY,
+      (): void => revokeConsent());
+  }
+
   build() {
     Column({ space: 12 }) {
-      ForEach(PRIVACY_POLICY, (p: PolicySection) => {
-        SmallTitle({ text: p.title })
-        SCard() {
-          Text(p.body)
-            .fontSize(14)
-            .lineHeight(22)
-            .fontColor($r('app.color.s_summary'))
-            .padding(ROW_PAD)
-            .width('100%')
-        }
-      }, (p: PolicySection): string => p.title)
+      PolicyBody()
       SmallTitle({ text: '更多' })
       SCard() {
         NavRow({
@@ -337,6 +341,15 @@ export struct PrivacySection {
           summary: WEBSITE_URL,
           icon: SettingsSymbols.website,
           onTap: (): void => SettingsSession.get().openUrl(WEBSITE_URL),
+        })
+        NavRow({
+          title: REVOKE_TITLE,
+          summary: REVOKE_SUMMARY,
+          icon: SettingsSymbols.reset,
+          onTap: (): void => showConfirmDialog(this.getUIContext(), REVOKE_TITLE, REVOKE_TEXT, REVOKE_TITLE,
+            (): void => {
+              this.revoke();
+            }),
         })
       }
     }

@@ -337,6 +337,7 @@
 | 73 | 键盘选择：「键盘管理」打开设置的方案页 | keyboard-select.sh | ✅ | emu-test 通过（1 项，单独跑）。宿主页就是设置 App 进程、不能换页，改看输入法发出的直达请求日志（onNewWant settings_page=schema）；整轮里这一条出现过一次失败、单独重跑通过，原因未查清 |
 | 74 | 快捷面板：顶上不再有方案行，「键盘」格打开键盘选择，「设置」在最后一格 | keyboard-select.sh | ✅ | emu-test 通过（3 项） |
 | 75 | 「123」默认先进九宫数字（不设 number_page 时） | keyboard-select.sh | ✅ | emu-test 通过（1 项） |
+| 76a | 隐私同意：撤回后回到提示页，不同意即退出，同意后进首页 | —（鸿蒙独有，应用市场要求） | ✅ | emu-cases/settings-pages.sh |
 | 76 | 关于：隐私政策页可打开，写明不联网与数据删除方式 | release-prep.sh | ✅ | emu-test 通过（2 项）。鸿蒙隐私政策页没有「启用时的系统提示」一段，改断言「网络权限可随时收回」 |
 | 77 | 关于：分享诊断信息弹出系统分享面板 | release-prep.sh | ✅ | emu-test 通过（1 项）。平台差异：鸿蒙的「诊断包」是导出 zip，弹的是系统文件选择器（保存位置），不是分享面板；断言改成选择器出现 |
 | 78 | 高级：恢复键盘设置清掉 ui.android.*（弹框确认），词库与输入设置不动 | release-prep.sh | ✅ | emu-test 通过（1 项）。设置页的确认框是 AlertDialog，按文字点「恢复」 |

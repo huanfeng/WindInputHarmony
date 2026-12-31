@@ -15,8 +15,8 @@
 import { AbilityConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
-import { BusinessError } from '@kit.BasicServicesKit';
 import '../common/PureModules';
+import { ConsentGate } from '../settings/ui/ConsentGate';
 import { bumpFocus, requestDeepLink } from '../settings/ui/SettingsNav';
 import { deliverOAuthCallback } from '../settings/ui/SyncScreens';
 
@@ -72,10 +72,7 @@ export default class EntryAbility extends UIAbility {
         bumpFocus();
       }
     });
-    windowStage.loadContent(this.page, (err: BusinessError) => {
-      if (err.code) {
-        hilog.error(0x0057, 'WindApp', '加载页面 %{public}s 失败：%{public}s', this.page, err.message);
-      }
-    });
+    // 首次使用先过隐私提示，同意后才加载要去的页面
+    new ConsentGate(this.context, windowStage, this.page, new LocalStorage(), (): void => {}).open();
   }
 }

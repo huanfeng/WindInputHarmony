@@ -202,6 +202,42 @@ ui_tap text 隐私政策; sleep 1.2
 check "隐私政策页：不联网" "yes" "$(ui_has textc 不联网)"
 check "隐私政策页：网络权限可随时收回" "yes" "$(ui_has textc 网络权限可以在系统设置里随时收回)"
 
+section "[76a] 隐私同意：撤回后回到提示页，可看全文；不同意即退出、再开仍提示，同意后进首页"
+settings_start about
+ui_tap text 隐私政策; sleep 1.2
+for _ in 1 2 3 4 5 6 7 8; do ui_scroll; done
+ui_tap text 撤回同意; ui_tap text 取消; sleep 0.5
+check "取消撤回：仍在隐私政策页" "yes" "$(ui_has text 撤回同意)"
+ui_tap text 撤回同意; sleep 1
+ui_dump; revoke_xy="$(python3 -I -c '
+import sys, json
+t = open(sys.argv[1], encoding="utf-8").read(); d = json.loads(t[t.index("{"):]); best = None
+def walk(n):
+    global best
+    a = n.get("attributes", {})
+    if a.get("text") == "撤回同意": best = a["bounds"]  # 对话框的确认键排在最后
+    for c in n.get("children", []): walk(c)
+walk(d)
+import re
+x1, y1, x2, y2 = map(int, re.findall(r"\d+", best or "[0,0][0,0]"))
+print((x1 + x2) // 2, (y1 + y2) // 2)' "$UIF")"
+tap_xy ${revoke_xy} 3; flush
+check "撤回后回到提示页" "yes" "$(ui_has text 欢迎使用清风输入法)"
+check "有「不同意并退出」" "yes" "$(ui_has text 不同意并退出)"
+ui_tap id consent-policy; sleep 1
+check "可点开全文" "yes" "$(ui_has text 联网)"
+hd "uitest uiInput keyEvent Back" >/dev/null; sleep 1
+ui_tap text 不同意并退出; sleep 2
+check "不同意：应用退出" "no" "$(ui_dump; ui_has_now text 欢迎使用清风输入法)"
+settings_start
+check "再开仍提示" "yes" "$(ui_has text 欢迎使用清风输入法)"
+check "没同意前不显示首页" "no" "$(ui_has_now text 开始使用)"
+ui_tap text 同意; sleep 2
+check "同意后进首页" "yes" "$(ui_has text 开始使用)"
+settings_start
+check "同意过不再提示" "yes" "$(ui_has text 开始使用)"
+back_to_pad
+
 section "[77] 关于：分享诊断信息弹出系统分享面板"
 settings_start about
 ui_tap text 诊断信息; sleep 2

@@ -6,6 +6,7 @@ import { window } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { systemShare } from '@kit.ShareKit';
 import { SharePageModel } from './SharePageModel';
+import { ConsentGate } from '../settings/ui/ConsentGate';
 import { ShareItem } from '../settings/sync/ShareInput';
 
 const DOMAIN = 0x0057;
@@ -25,10 +26,27 @@ function itemOf(r: systemShare.SharedRecord): ShareItem {
 
 export default class ShareAbility extends UIAbility {
   private model: SharePageModel | null = null;
+  private want: Want | null = null;
+  private gate: ConsentGate | null = null;
+  private foreground: boolean = false;
 
   onCreate(want: Want, _launchParam: AbilityConstant.LaunchParam): void {
-    const model = new SharePageModel(this.context);
-    this.model = model;
+    this.model = new SharePageModel(this.context);
+    this.want = want;
+  }
+
+  /** 过了隐私提示才读分享内容、连输入法进程 */
+  private start(): void {
+    const model = this.model;
+    const want = this.want;
+    if (model === null || want === null) {
+      return;
+    }
+    this.want = null;
+    // 停在提示页时已经到过前台，补上那一次
+    if (this.foreground) {
+      model.onShown();
+    }
     systemShare.getSharedData(want).then((d: systemShare.SharedData): void =>
       model.init(d.getRecords().map((r: systemShare.SharedRecord): ShareItem => itemOf(r))))
       .catch((e: BusinessError): void => {
@@ -45,22 +63,28 @@ export default class ShareAbility extends UIAbility {
     windowStage.on('windowStageEvent', (e: window.WindowStageEventType): void => {
       // 拉起输入法进程要窗口有焦点
       if (e === window.WindowStageEventType.ACTIVE) {
-        this.model?.onFocus();
+        if (this.gate?.passed) {
+          this.model?.onFocus();
+        }
       }
     });
-    windowStage.loadContent('pages/ShareTo', new LocalStorage(params), (err: BusinessError): void => {
-      if (err.code) {
-        hilog.error(DOMAIN, TAG, '加载分享页失败：%{public}s', err.message);
-      }
-    });
+    this.gate = new ConsentGate(this.context, windowStage, 'pages/ShareTo', new LocalStorage(params),
+      (): void => this.start());
+    this.gate.open();
   }
 
   onForeground(): void {
-    this.model?.onShown();
+    this.foreground = true;
+    if (this.gate?.passed) {
+      this.model?.onShown();
+    }
   }
 
   onBackground(): void {
-    this.model?.onHidden();
+    this.foreground = false;
+    if (this.gate?.passed) {
+      this.model?.onHidden();
+    }
   }
 
   onDestroy(): void {

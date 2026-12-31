@@ -145,10 +145,12 @@ export class SettingsSession implements ItemWriter {
 
   /** 进入设置时调一次：清单、版本号 */
   init(ctx: common.UIAbilityContext): void {
-    if (this.ctx !== null) {
+    const again = this.ctx !== null;
+    // 应用退出后在同一进程里再打开，上下文是新的
+    this.ctx = ctx;
+    if (again) {
       return;
     }
-    this.ctx = ctx;
     try {
       const bytes = ctx.resourceManager.getRawFileContentSync(MANIFEST_PATH);
       this.manifest = parseManifest(parseToml(util.TextDecoder.create('utf-8').decodeToString(bytes)));

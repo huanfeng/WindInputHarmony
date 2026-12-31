@@ -509,6 +509,12 @@ settings_start() {
     [[ -n "${3:-}" ]] && a+=" --ps settings_detail $3"
     hd "aa start -a EntryAbility -b $PKG $a" >/dev/null
     sleep 4
+    # 新装的包先过首次使用的隐私提示（每轮只处理一次，[76a] 自己要测这个提示）
+    if [[ -z "${CONSENT_OK:-}" ]]; then
+        CONSENT_OK=1
+        ui_tap_once text 同意 && sleep 3
+    fi
+    return 0
 }
 # 把本机文件放到设备的「下载」目录（文件选择器里看得到）：先 scp 到 Windows 机，再 hdc file send
 DOC_DIR=/storage/media/100/local/files/Docs/Download
