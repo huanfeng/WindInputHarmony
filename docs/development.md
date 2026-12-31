@@ -89,4 +89,5 @@ scripts/sign-release.sh        # → build/outputs/default/WindInputHarmony-<版
 签名材料放 `signing/release/`（不进仓库），需要哪些文件见脚本开头的注释。
 脚本逐个签 .app 里的 HAP、带回 pack.info / pac.json 重新打包，再签 .app 本身。
 发布证书签的包装不上设备；验证 release 构建时，把未签名 .app 里的 HAP 取出来用 `sign-debug.sh` 签了装模拟器。
+版本名（`AppScope/app.json5`）只能是数字与点，不能带 `-beta` 之类的后缀，否则应用市场不收；每次上传 `versionCode` 都要加大。
 上架后只能经应用市场更新（审核指南 3.13），应用内不做自建检查更新。

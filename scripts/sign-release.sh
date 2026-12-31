@@ -31,6 +31,7 @@ if [[ -z "$pw" ]]; then
     read -r -s -p "密钥库口令：" pw; echo >&2
 fi
 version="$(python3 -c "import re,sys;t=open(sys.argv[1]).read();print(re.search(r'\"versionName\":\s*\"([^\"]+)\"',t).group(1))" "$root/AppScope/app.json5")"
+[[ "$version" =~ ^[0-9]+(\.[0-9]+)+$ ]] || { echo "版本名 $version 不合要求：应用市场只收数字与点（如 0.6.0）" >&2; exit 1; }
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
