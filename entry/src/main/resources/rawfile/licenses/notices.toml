@@ -8,7 +8,8 @@
 #            Apache-2.0 / MIT / MPL-2.0 / ISC / CC-BY-SA-4.0 / BSD-3-Clause），点开显示全文
 #   url      来源
 #
-# 数据条目的来源与加工方式以主仓 WindInput/NOTICE.md 为准；往 assets/data 里加了新数据，
+# 本文件归鸿蒙仓维护（scripts/sync-data.sh 不覆盖它）。
+# 数据条目的来源与加工方式以主仓 WindInput/NOTICE.md 为准；安卓仓往 assets/data 里加了新数据，
 # 先去那边找它的条目，再抄到这里。Rust 依赖不逐条手写，见 scripts/gen-rust-licenses.sh。
 
 [[notice]]
@@ -146,42 +147,7 @@ url = "https://lucide.dev"
 
 [[notice]]
 group = "程序库"
-name = "AndroidX / Jetpack Compose"
-usage = "设置界面"
-license = "Apache-2.0"
-url = "https://developer.android.com/jetpack/androidx"
-
-[[notice]]
-group = "程序库"
-name = "Kotlin 标准库与 kotlinx.coroutines"
-usage = "程序语言运行时"
-license = "Apache-2.0"
-url = "https://github.com/Kotlin/kotlinx.coroutines"
-
-[[notice]]
-group = "程序库"
-name = "miuix"
-usage = "设置界面的控件与主题"
-license = "Apache-2.0"
-url = "https://github.com/miuix-kotlin-multiplatform/miuix"
-
-[[notice]]
-group = "程序库"
-name = "tomlj"
-usage = "读取配置与设置清单"
-license = "Apache-2.0"
-url = "https://github.com/tomlj/tomlj"
-
-[[notice]]
-group = "程序库"
-name = "JNA（Java Native Access）"
-usage = "调用输入法核心（LGPL-2.1 与 Apache-2.0 双许可，此处取 Apache-2.0）"
-license = "Apache-2.0"
-url = "https://github.com/java-native-access/jna"
-
-[[notice]]
-group = "程序库"
-name = "UniFFI"
-usage = "生成核心与界面之间的调用接口"
-license = "MPL-2.0"
-url = "https://github.com/mozilla/uniffi-rs"
+name = "napi-rs for OpenHarmony（napi-ohos）"
+usage = "核心与界面之间的调用接口（N-API 绑定）"
+license = "MIT"
+url = "https://github.com/ohos-rs/ohos-rs"
