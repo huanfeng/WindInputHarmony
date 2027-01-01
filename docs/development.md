@@ -16,7 +16,7 @@ entry/                       唯一 HAP 模块
 ├── src/main/resources/rawfile/           出厂数据（从安卓仓同步，勿直接改）
 └── libs/<abi>/libwind_harmony.so         Rust 交叉编译产物（不进仓库）
 rust/wind-harmony/           N-API 绑定层（napi-ohos）
-scripts/                     build-rust.sh、sync-data.sh、sign-debug.sh、hdc.sh
+scripts/                     build-rust.sh、sync-data.sh、gen-rust-licenses.sh、sign-debug.sh、hdc.sh
 ```
 
 ## 环境
@@ -30,6 +30,11 @@ scripts/                     build-rust.sh、sync-data.sh、sign-debug.sh、hdc.
 | 安卓仓 WindInputAndroid | 出厂数据来源（`scripts/sync-data.sh`） | 并列目录 |
 
 只做 Rust 交叉编译时，OpenHarmony 公开 SDK 的 `native/` 也够用（`OHOS_NDK_HOME` 指向含 `native/` 的目录）。
+
+## 核心版本与开源许可清单
+
+`core-ref` 记主仓（WindInput）的提交号：发版或升级核心时更新成实际构建用的那个提交。
+依赖有增减后重跑 `scripts/gen-rust-licenses.sh`；`notices.toml` 在本仓手工维护。
 
 ## 构建
 

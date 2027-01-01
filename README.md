@@ -2,7 +2,7 @@
 
 轻量、快速、可定制的开源中文输入法——HarmonyOS NEXT 上的清风。
 
-> 移植进行中，尚不可用。功能与交互以[安卓版](https://github.com/huanfeng/WindInputAndroid)为参照。
+> 当前为**预览版**，适用于 HarmonyOS 5.0.3(15) 及以上的手机与平板。功能与交互以[安卓版](https://github.com/huanfeng/WindInputAndroid)为参照。
 
 ## 仓库范围
 
@@ -21,6 +21,9 @@
 <workspace>/WindInputHarmony   本仓
 ```
 
+仓库根的 `core-ref` 记着本仓验证过的主仓提交。主仓最新代码编不过时，把主仓切到那个提交。
+同步出厂数据（`scripts/sync-data.sh`）另需并列放安卓仓；数据已随本仓提交，只构建不需要。
+
 ## 从源码构建
 
 要求：HarmonyOS Command Line Tools（含 SDK、hvigor、ohpm、hdc）、JDK 21、Rust stable 与
@@ -38,4 +41,11 @@ hvigorw assembleHap                # 构建 HAP
 
 - **本仓库自有代码**（ArkTS 壳、`rust/wind-harmony` 绑定层、文档）采用 [MPL-2.0](LICENSE)。
 - **随包分发的核心**（主仓 WindInput，GPL-3.0-or-later）与词库数据各自适用其许可证，
-  构建出的 HAP 作为整体按 GPL-3.0 分发（理由同安卓版 README）。
+  构建出的 HAP 作为整体按 GPL-3.0 分发：MPL-2.0 §3.3 允许把 MPL 文件并入以 GPL 发布的更大作品。
+  单独复用本仓的 MPL 文件不受 GPL 约束；只要链接了核心，就须遵守 GPL。
+- 各项第三方数据与程序库见 [notices.toml](entry/src/main/resources/rawfile/licenses/notices.toml) 与应用内「开源许可」页。
+- 项目名称与标识的使用约定同主仓 [BRANDING.md](https://github.com/huanfeng/WindInput/blob/main/BRANDING.md)。
+
+## 参与贡献
+
+见 [CONTRIBUTING.md](CONTRIBUTING.md)；安全问题请按 [SECURITY.md](SECURITY.md) 私下报告。
