@@ -20,6 +20,9 @@ node_modules/
 /entry/libs/
 /rust/target/
 
+# 本机环境（模拟器地址等）
+/scripts/local.env
+
 # 会话运行时产物
 .omc/
 .remember/

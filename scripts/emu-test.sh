@@ -49,7 +49,10 @@ fi
 snap_self="$(dirname "$0")"
 [[ "$(basename "$snap_self")" == emu-test.?????? ]] && rm -rf "$snap_self"
 
-export WIND_HDC_SSH="${WIND_HDC_SSH:-user@windows-host}"
+# 跑模拟器的 Windows 机（user@host）。本机固定值可写进 scripts/local.env（不进仓库）。
+[[ -f "$ROOT/scripts/local.env" ]] && source "$ROOT/scripts/local.env"
+: "${WIND_HDC_SSH:?设 WIND_HDC_SSH=user@windows-host，或写进 scripts/local.env}"
+export WIND_HDC_SSH
 HDC="$ROOT/scripts/hdc.sh"
 PKG=com.windinput.ime
 

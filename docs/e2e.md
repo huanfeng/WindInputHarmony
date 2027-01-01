@@ -6,7 +6,7 @@
 ## 用法
 
 ```bash
-export WIND_HDC_SSH=user@windows-host      # 脚本默认就是这个；本机直连 hdc 时 `unset` 并确保 hdc 在 PATH
+export WIND_HDC_SSH=user@windows-host         # 必填；可写进 scripts/local.env（不进仓库）
 scripts/emu-test.sh --list                    # 列出全部分组编号与标题
 scripts/emu-test.sh                           # 构建 + 签名 + 安装 + 全跑
 scripts/emu-test.sh --skip-install --only 21,5-13,48c   # 只跑选中分组（「24」= 24 及子组，「48c」只要 48c，「58-61」区间）
