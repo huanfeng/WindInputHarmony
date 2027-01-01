@@ -9,7 +9,7 @@
 // 打开 issue 页、开调试日志。下面 logcat 命令构造与两份 README 的文案是安卓特有的，原样移植，
 // 鸿蒙上（hilog、分享方式）需要逐句改写后才能直接用。
 
-export const ISSUE_URL: string = 'https://github.com/huanfeng/WindInputAndroid/issues/new';
+export const ISSUE_URL: string = 'https://github.com/huanfeng/WindInputHarmony/issues/new';
 
 /** 日志尾部取几行：够看清出错前后，又不至于贴进 issue 里一大屏 */
 export const LOG_LINES: number = 300;
